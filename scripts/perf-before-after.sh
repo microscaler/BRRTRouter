@@ -65,8 +65,11 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 BASE_SHA="$(git rev-parse --verify "${BASE_REF}^{commit}")"
 HEAD_SHA="$(git rev-parse --verify HEAD)"
+# What the head export holds beyond the commit: it copies modified and untracked (not ignored)
+# files, so the report names both.
 DIRTY=""
 [ -z "$(git status --porcelain --untracked-files=no)" ] || DIRTY=" + uncommitted changes"
+[ -z "$(git ls-files --others --exclude-standard | head -1)" ] || DIRTY="$DIRTY + untracked files"
 
 hash_of() { printf '%s' "$1" | cksum | cut -d' ' -f1; }
 WORK="${PERF_WORK:-${TMPDIR:-/tmp}/brrtr-perf-$(hash_of "$ROOT")}"
@@ -103,7 +106,10 @@ export_head() {
     # Tracked and untracked-but-not-ignored files that exist, with their mtimes.
     git ls-files -co --exclude-standard -z |
         while IFS= read -r -d '' f; do
-            [ -e "$f" ] && printf '%s\0' "$f"
+            # `if`, not `&&`: a deleted file at the end of the list must not fail the pipeline.
+            if [ -e "$f" ]; then
+                printf '%s\0' "$f"
+            fi
         done |
         tar --null -T - -cf - | tar -xf - -C "$WORK/head/src"
 }
@@ -222,11 +228,17 @@ config_env() {
     esac
 }
 
-# The bench must not inherit settings that change what a request allocates.
+# Nothing measured inherits the caller's settings: every BRRTR_*, OTEL_* and RUST_LOG variable
+# is removed (response validation, log level and filters, access log, span mode, exporter
+# settings, the load generator's scope), then each run sets what its configuration needs.
+SCRUB=()
+while IFS='=' read -r name _; do
+    case "$name" in
+    BRRTR_* | OTEL_* | RUST_LOG) SCRUB+=(-u "$name") ;;
+    esac
+done < <(env)
 clean_env() {
-    env -u RUST_LOG -u BRRTR_BENCH_LOG -u BRRTR_BENCH_OTEL -u BRRTR_BENCH_SITES -u BRRTR_BENCH_TRACE \
-        -u BRRTR_ACCESS_LOG -u BRRTR_ACCESS_LOG_SLOW_MS -u BRRTR_REQUEST_SPAN \
-        -u OTEL_EXPORTER_OTLP_ENDPOINT "$@"
+    env ${SCRUB[@]+"${SCRUB[@]}"} "$@"
 }
 
 # Counts first, in short runs: above 10,000 requests a second the JWT decision log drops events,
@@ -286,9 +298,15 @@ start_pet() {
     otlp) tele=(RUST_LOG=info OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9) ;;
     json_log) tele=(RUST_LOG=info BRRTR_LOG_FORMAT=json) ;;
     esac
+    # A listener already on the port would answer the health check below in the child's place.
+    if curl -fs -o /dev/null "http://127.0.0.1:$port/health"; then
+        log "port $port already answers /health: something else is listening (set PERF_PORT)"
+        return 1
+    fi
     cd "$WORK/$ref/src/examples/pet_store"
-    env -u OTEL_EXPORTER_OTLP_ENDPOINT -u BRRTR_ACCESS_LOG -u BRRTR_REQUEST_SPAN \
-        BRRTR_LOCAL=1 PORT="$port" "${tele[@]}" \
+    # `env` directly, not through clean_env: `$!` must be the pet store itself (env execs it),
+    # not a subshell around a function, or stop_pet and the RSS sampler would miss it.
+    env ${SCRUB[@]+"${SCRUB[@]}"} BRRTR_LOCAL=1 PORT="$port" "${tele[@]}" \
         "$WORK/$ref/target/release/pet_store" \
         --spec doc/openapi.yaml --config config/config.yaml \
         --static-dir static_site --doc-dir doc --test-api-key test123 \
@@ -296,6 +314,12 @@ start_pet() {
     PET_PID=$!
     cd "$ROOT"
     for _ in $(seq 1 100); do
+        if ! kill -0 "$PET_PID" 2>/dev/null; then
+            log "pet store ($ref, $config) exited before it was ready"
+            tail -20 "$OUT/pet-$config-$ref.err" >&2
+            PET_PID=""
+            return 1
+        fi
         if curl -fs -o /dev/null "http://127.0.0.1:$port/health"; then
             return 0
         fi
@@ -327,7 +351,7 @@ if [ "${PERF_SKIP_LOAD:-0}" != 1 ]; then
                 start_pet "$ref" "$config" "$port"
                 sample_rss "$PET_PID" "$OUT/rss-$config-$ref-$round.txt" &
                 SAMPLER=$!
-                RUST_LOG=warn "$GOOSE" --host "http://127.0.0.1:$port" \
+                clean_env RUST_LOG=warn "$GOOSE" --host "http://127.0.0.1:$port" \
                     --users "$USERS" --increase-rate "$USERS" --run-time "$RUN_TIME" \
                     --no-reset-metrics --report-file "$OUT/goose-$config-$ref-$round.json" \
                     >"$OUT/goose-$config-$ref-$round.txt" 2>&1 ||
@@ -456,7 +480,10 @@ for config in os.environ["STAGE_CONFIGS"].split():
             print(f"| {name} | {b:.1f} | {h:.1f} | {delta(b, h)} |")
         print(f"| **total** | **{bt:.1f}** | **{ht:.1f}** | **{delta(bt, ht)}** |")
     elif hs:
-        print("The base was measured with its own bench, which has no by-stage table. After only:\n")
+        if os.environ["BASE_BENCH"].startswith("its own"):
+            print("The base was measured with its own bench, which has no by-stage table. After only:\n")
+        else:
+            print(f"The base's by-stage run failed or printed no table (see `stage-{config}-base.err` in the raw output). After only:\n")
         print("| Stage | After |")
         print("|---|---:|")
         for name in hs:
