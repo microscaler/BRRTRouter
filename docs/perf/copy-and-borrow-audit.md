@@ -384,8 +384,10 @@ lifetime: every request over 2.5 s in the BFF over that hour was a stream.
 
 Nothing enforced the numbers above, so they drifted: `get_pet` with the JSON log layer read 254
 allocations on 6 Nov and 264 at `f42b6ba`. From this pass on the counts are a budget
-(`benches/alloc_budget.toml`) checked in CI (`cargo bench --bench request_path -- --check`, job
-`alloc-budget`): above budget fails, more than 2 below fails until the budget is lowered in the same PR.
+(`benches/alloc_budget.toml`) checked by `cargo bench --bench request_path -- --check`: above budget
+fails, more than 2 below fails until the budget is lowered in the same PR (both on the count rounded to
+a whole allocation). The check is run by hand for now: the `alloc-budget` CI job that runs it on every
+PR is written but not yet in the workflow, so nothing fails in CI until it is.
 
 Baseline at `1f37fed` (library unchanged since `f42b6ba`), allocations per request, Linux x86-64
 (macOS: one more per request under OTLP):

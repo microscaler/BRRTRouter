@@ -61,8 +61,8 @@ read them as roughly ±3%.
   since). With a different subscriber stack the saving differs; it was not measured with an OTLP exporter.
 - Together, `off` / `lean` is 14% fewer allocations and about 24% less server time on a simple route. On a proxied
   20 KB call the same absolute saving is a few percent: the body dominates.
-- The default row is now a failing test, not this table: `benches/alloc_budget.toml` holds the count for every
-  non-BFF scenario under telemetry off, OTLP and the JSON log layer, and CI job `alloc-budget` checks it
+- The default row is now a check, not this table: `benches/alloc_budget.toml` holds the count for every
+  non-BFF scenario under telemetry off, OTLP and the JSON log layer, and the budget check compares it
   (`cargo bench --bench request_path -- --check`). The first measurement of this table (6 Nov) read 254 for the
   default; it had drifted to 264 by `f42b6ba` without anyone choosing that. See
   [`request-path-copies.md`](./request-path-copies.md#the-allocation-budget).

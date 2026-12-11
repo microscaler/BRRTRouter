@@ -40,7 +40,8 @@
 //! budget (`off`: `BRRTR_BENCH_LOG=off`; `otlp`: `BRRTR_BENCH_OTEL=prod`; `json_log`: the
 //! default), each in a child process of this binary since a subscriber is installed once per
 //! process, and fails on a count above its budget, on a count more than 2 below it (lower the
-//! budget in the same PR) and on a scenario the budget and the bench do not share. The children
+//! budget in the same PR) and on a scenario the budget and the bench do not share. Counts are
+//! compared rounded to a whole allocation (they carry an amortised fraction: 129.24). The children
 //! run without the caller's `BRRTR_*`, `OTEL_*` and `RUST_LOG` variables. `BRRTR_ALLOC_BUDGET`
 //! names another budget file; `BRRTR_BENCH_CHECK_N` the requests per round (default 1,000).
 //!
@@ -53,8 +54,9 @@
 //!
 //! `BRRTR_BENCH_SITES=<every>` samples one allocation's call site in `every` on average. What
 //! the sampler itself allocates (the backtrace, the site table) is neither counted nor sampled,
-//! and the distance between samples varies, so any period gives the shares of `1`, including
-//! one that divides the count per request. `--by-stage` adds the table grouped by stage of the
+//! and the distance between samples varies, so no period is biased, including one that divides
+//! the count per request. The shares are estimates whose error falls with the number of samples:
+//! raise `BRRTR_BENCH_N` with the period. `--by-stage` adds the table grouped by stage of the
 //! request path.
 
 #[path = "support/alloc_budget.rs"]

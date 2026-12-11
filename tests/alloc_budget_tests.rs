@@ -2,7 +2,7 @@
 //!
 //! `cargo bench --bench request_path -- --check` measures every non-BFF scenario under the three
 //! telemetry configurations and applies `alloc_budget::check` to `benches/alloc_budget.toml`
-//! (CI job `alloc-budget`). Measuring needs the bench profile and a process per configuration,
+//! (run by hand until the `alloc-budget` CI job exists). Measuring needs the bench profile and a process per configuration,
 //! so it is not repeated here; these tests pin what the gate does with a measurement:
 //!
 //! - positive: a budget equal to the count passes; the scenario with a body is budgeted in
@@ -11,7 +11,7 @@
 //!   left above the count fails with the ratchet message; a scenario the bench does not have
 //!   fails; a malformed budget file is refused.
 //!
-//! `--check-sampler` (same CI job) runs P3 for real: `BRRTR_BENCH_SITES=37` against `=1`.
+//! `--check-sampler` runs P3 for real: `BRRTR_BENCH_SITES=37` against `=1`.
 
 #[path = "../benches/support/alloc_budget.rs"]
 #[allow(dead_code)]
