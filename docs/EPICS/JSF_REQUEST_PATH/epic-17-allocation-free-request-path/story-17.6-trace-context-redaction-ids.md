@@ -11,7 +11,7 @@ Reading `traceparent` through the OpenTelemetry propagator costs 7 (lowercasing,
 
 ## Delivery
 - Parse `traceparent`/`tracestate` directly into a `SpanContext`; no carrier map.
-- Redact headers only when the access-log event will be written for this request (sampled, slow or failed).
+- Redact headers for the access log only when its event will be written for this request (sampled, slow or failed). The DEBUG `Request received` event is not under that condition: when DEBUG is enabled for it, it redacts and formats the headers itself, as today.
 - Request id and `Server-Timing` values are formatted into stack buffers and written straight to the response.
 - Target: these four together at most 3.
 
@@ -30,6 +30,7 @@ Reading `traceparent` through the OpenTelemetry propagator costs 7 (lowercasing,
 | P1 | Valid `traceparent` | same trace and parent ids on the span |
 | P2 | Sampled-in request | headers redacted exactly as before |
 | P3 | `Server-Timing` values | same format, three decimals |
+| P4 | DEBUG enabled, access log `off`, fast 200 | `Request received` still carries the redacted headers |
 ### Negative
 | ID | Scenario | Assert |
 |----|----------|--------|

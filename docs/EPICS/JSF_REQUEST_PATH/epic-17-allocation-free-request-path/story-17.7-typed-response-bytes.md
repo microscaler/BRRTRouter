@@ -11,6 +11,7 @@ A typed response becomes a `serde_json::Value` (12 allocations for the pet), is 
 
 ## Delivery
 - When the response will not be validated, serialise the typed response directly into the write buffer.
+- The direct path writes the bytes today's path writes for every body shape. A typed `String` is written as its text without JSON quotes (and `text/plain` unless the route's content type says JSON), not as `"…"`; `null` and empty bodies keep their current treatment. Where a shape cannot be reproduced without the intermediate value, that shape stays on today's path.
 - When it will be validated, keep today's path. Record the decision in ADR 006.
 - The generator template change is reviewed against every consumer (templates affect all of them); regenerate `examples/pet_store` in the same PR (it is currently stale: `Pet.id` is `i32`, the generator emits `i64`).
 - Target: 0 allocations for the response body when unchecked.
@@ -30,6 +31,7 @@ A typed response becomes a `serde_json::Value` (12 allocations for the pet), is 
 | P1 | `BRRTR_RESPONSE_VALIDATION=off` | identical bytes on the wire |
 | P2 | `sample:0.5` | checked responses validated, others direct |
 | P3 | `x-brrtrouter-validate-response: true` | always the checked path |
+| P4 | Typed `String` response, validation `off` | `hi` on the wire, not `"hi"`; same `Content-Type` as before |
 ### Negative
 | ID | Scenario | Assert |
 |----|----------|--------|

@@ -11,6 +11,7 @@ CORS is 19 of 129: `HandlerResponse::set_header` from `CorsMiddleware::after` (6
 
 ## Delivery
 - Header names are `&'static str`; per-route values (`Access-Control-Allow-Methods`, `-Headers`, `-Expose-Headers`, `Max-Age`) are built once when the route policy is built and shared (`Arc<str>`).
+- `Access-Control-Expose-Headers` keeps its per-response merge: only the configured part (and `server-timing`) is prebuilt. When the handler or a proxied backend already set the header, its names are kept and merged as today (`exposed_header_list`); the prebuilt value is used as is only when the response has none.
 - `Vary` merge does not allocate when the response has no `Vary` yet.
 - Origin validation compares without lowercasing into a new `String`.
 - Target: CORS at most 2 allocations per request (the echoed origin).
@@ -30,6 +31,7 @@ CORS is 19 of 129: `HandlerResponse::set_header` from `CorsMiddleware::after` (6
 | P1 | Allowed origin, simple GET | same headers as before, byte for byte |
 | P2 | Preflight | unchanged response |
 | P3 | Response already has `Vary: Accept-Encoding` | merged once, no duplicate |
+| P4 | Handler set `Access-Control-Expose-Headers: X-Total-Count` | its names kept, configured names added once, as before |
 ### Negative
 | ID | Scenario | Assert |
 |----|----------|--------|

@@ -12,8 +12,9 @@
 ## Delivery
 - Header names are interned: known names resolve to `&'static str`, others to a small per-connection interner.
 - Header, cookie and query values are slices into one request-head buffer that is copied once and moved with the request (`Bytes`/`Arc<[u8]>` plus ranges), since the request crosses to the handler coroutine.
+- A value that is not a verbatim slice of the head is written once into a second, per-request scratch buffer that moves with the request, and sliced from there: a percent-decoded query or path value (`country=South%20Africa` is `South Africa` to the handler), and a header value that needed the lossy UTF-8 conversion. The raw query stays a slice of the head, so the proxy still forwards the original octets. The scratch buffer is allocated only when the first such value appears.
 - `HeaderVec`/`ParamVec` keep their inline capacity (16 and 8); spilling is counted (`brrtrouter_request_vec_spill_total`).
-- Target: at most 2 allocations for parse on a request with no body.
+- Target: at most 2 allocations for parse on a request with no body (3 when a value needs decoding).
 
 ## Non-functional requirements
 | ID | Requirement |
@@ -28,7 +29,7 @@
 | ID | Scenario | Assert |
 |----|----------|--------|
 | P1 | Ten headers, one cookie header with two cookies | same parsed values |
-| P2 | Percent-encoded query | decoded identically |
+| P2 | Percent-encoded query | decoded identically; raw query for the proxy unchanged |
 | P3 | 17 headers | spills, still correct, counted |
 ### Negative
 | ID | Scenario | Assert |

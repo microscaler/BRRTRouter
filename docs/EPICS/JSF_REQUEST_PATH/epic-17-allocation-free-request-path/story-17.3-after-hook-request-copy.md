@@ -32,9 +32,11 @@
 ### Negative
 | ID | Scenario | Assert |
 |----|----------|--------|
-| N1 | Handler times out (504) | `after` still runs with the request head |
-| N2 | Handler panics (500) | `after` still runs |
+| N1 | Handler times out (504) | response and hook calls exactly as before the change: today the 504 returns before the `after` hooks run (`dispatch_with_id`), and this story does not change that |
+| N2 | Handler panics | status and `after` hook calls exactly as before the change |
 | N3 | Queue full (503) | no leak of the shared head |
+
+Each negative case is pinned by a test written against the code before the change. Running the `after` hooks on a 504 would let every hook alter that response (each gets `&mut` to it); that is a behaviour change with its own compatibility note and is not part of this story.
 
 ## Acceptance criteria
 - [ ] Delivery complete; tests above present and named per the standard.

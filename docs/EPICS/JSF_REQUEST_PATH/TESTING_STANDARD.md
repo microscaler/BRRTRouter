@@ -6,9 +6,9 @@ body as one table per configuration (telemetry off, OTLP, JSON log).
 
 | # | Measure | How | Gate |
 |---|---------|-----|------|
-| 1 | Allocations per request | `benches/request_path.rs`, every non-BFF scenario | must fall for the story's stage; `benches/alloc_budget.toml` lowered to the measured count in the same PR |
+| 1 | Allocations per request | `benches/request_path.rs`, every non-BFF scenario | must fall for the story's stage; `benches/alloc_budget.toml` lowered to the measured count in the same PR. Story 17.1 sets the baseline instead: it creates the file at the measured counts and passes with no reduction |
 | 2 | Bytes allocated per request | same run | must not rise |
-| 3 | By-stage allocation table | `BRRTR_BENCH_LOG=off BRRTR_BENCH_SITES=1 BRRTR_BENCH_N=300` | before and after shown |
+| 3 | By-stage allocation table | `BRRTR_BENCH_LOG=off BRRTR_BENCH_SITES=1 BRRTR_BENCH_N=300`; a story that changes telemetry (17.8) adds the same table under `BRRTR_BENCH_OTEL=prod` and under the default JSON log layer (`PERF_STAGE_CONFIGS="off otlp json_log"` for `scripts/perf-before-after.sh`) | before and after shown |
 | 4 | Latency | `request_path` µs per request, interleaved before/after, n = 5,000 x 5, two rounds; p50 and p99 from the load run | must not get worse (outside ±3 % noise) |
 | 5 | Throughput | the repo's load test (`just` goose recipe against the release pet store), same duration and users before and after: requests per second, failures | must not fall |
 | 6 | Memory under load | peak and steady RSS of the pet store during run 5 (`process_resident_memory_bytes`), plus `>=64KiB` allocations per request from run 1 | must not rise |

@@ -10,7 +10,7 @@
 The objective of the epic: make the rule mechanical so it cannot erode again.
 
 ## Delivery
-- `clippy.toml` `disallowed-methods`/`disallowed-types` for the request-path modules (`server::request`, `server::service` hot section, `router`, `dispatcher`, `middleware`, `typed`): `String::from`, `str::to_string`, `str::to_owned`, `str::to_lowercase`, `format!`, `Vec::new`/`with_capacity`, `Box::new`, `HashMap::new`, `Arc::new`, each with the allowed alternative in the reason. Start-up and error paths opt out with `#[allow]` plus a reason.
+- `clippy.toml` `disallowed-methods`/`disallowed-types` for the request-path modules (`server::request`, `server::service` hot section, `router`, `dispatcher`, `middleware`, `typed`): `String::from`, `str::to_string`, `str::to_owned`, `str::to_lowercase`, `Vec::new`/`with_capacity`, `Box::new`, `HashMap::new`, `Arc::new`, each with the allowed alternative in the reason. Macros are configured separately: `disallowed-macros` for `format!` (and `vec!`), with `clippy::disallowed_macros` denied in the same modules and in the CI step. Start-up and error paths opt out with `#[allow]` plus a reason.
 - Module-level `#![deny(...)]` lists extended to every request-path module (today: router and dispatcher only).
 - CI: the `alloc-budget` job from 17.1 is required; a dylint or `cargo xtask alloc-audit` that fails on a new allocation site attributed to a request-path module.
 - ADR: per-connection arena or buffers to reach zero on the steady-state path, with what `may_minihttp` must expose.

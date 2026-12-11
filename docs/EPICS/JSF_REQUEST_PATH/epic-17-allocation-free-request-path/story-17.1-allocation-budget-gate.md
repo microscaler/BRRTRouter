@@ -12,7 +12,8 @@ Before anything is removed, make the count a test. Today the numbers live in a w
 ## Delivery
 - `tests/alloc_budget_tests.rs` (or a `--check` mode of `benches/request_path.rs`) serves the pet store in-process and asserts allocations per request for every non-BFF scenario against `benches/alloc_budget.toml`, for telemetry off, `BRRTR_BENCH_OTEL=prod` and the default JSON log layer.
 - A count above budget fails. A count more than 2 below budget also fails, with a message to lower the budget in the same PR (the ratchet).
-- Fix `BRRTR_BENCH_SITES=<n>` for n > 1: the sampler's own allocations advance the counter it samples on, so the shares alias (only ~18 of 129 positions were sampled at n=37). Count sampled allocations on a separate counter.
+- Fix `BRRTR_BENCH_SITES=<n>` for n > 1: the sampler's own allocations advance the counter it samples on, so the shares alias (only ~18 of 129 positions were sampled at n=37). Count sampled allocations on a separate counter, and vary the distance between samples (n on average): a fixed distance still aliases when n divides the allocations per request (n = 43 with 129 looks at three positions only).
+- The sampler's own allocations (the backtrace, the site table) are excluded from the measured totals too: a sampled run reports the same allocations and bytes per request as an unsampled one.
 - `BRRTR_BENCH_SITES` output gains a `--by-stage` grouping (parse, route, security, validation, dispatch, handler, middleware, telemetry, write) so every story reports the same table.
 - CI job `alloc-budget` runs the check on every PR.
 - `scripts/perf-before-after.sh <base-ref>`: builds both refs, runs gates 1 to 6 of the testing standard interleaved, and prints the PR-body tables. Establishes the baseline latency, throughput and RSS row of the ledger.
@@ -32,7 +33,7 @@ Before anything is removed, make the count a test. Today the numbers live in a w
 |----|----------|--------|
 | P1 | Budget equals measured count | pass |
 | P2 | Scenario with body (`add_pet_json_body`) | counted and budgeted |
-| P3 | `BRRTR_BENCH_SITES=37` vs `=1` | shares agree within 2 points |
+| P3 | `BRRTR_BENCH_SITES=37` vs `=1`, and a period that divides the count per request vs `=1` | shares agree within 2 points; allocations per request equal the unsampled count |
 ### Negative
 | ID | Scenario | Assert |
 |----|----------|--------|
@@ -42,5 +43,5 @@ Before anything is removed, make the count a test. Today the numbers live in a w
 
 ## Acceptance criteria
 - [ ] Delivery complete; tests above present and named per the standard.
-- [ ] Budget lowered; PR body carries all six before/after measures; ledger row added.
+- [ ] Budget file created at the measured counts (this story sets the baseline; there is nothing to lower yet); PR body carries all six before/after measures; ledger row added.
 - [ ] `llmwiki` page and `log.md` updated.
