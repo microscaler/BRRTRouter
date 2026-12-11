@@ -380,6 +380,40 @@ framework stages (read/parse, write, JWT, queue) all show the floor. `may_miniht
 `request_total`/`service` and `http_server_request_duration_seconds` include SSE streams for their whole
 lifetime: every request over 2.5 s in the BFF over that hour was a stream.
 
+## BRRTRouter — pass 10: the count becomes a test (11 Dec 2026)
+
+Nothing enforced the numbers above, so they drifted: `get_pet` with the JSON log layer read 254
+allocations on 6 Nov and 264 at `f42b6ba`. From this pass on the counts are a budget
+(`benches/alloc_budget.toml`) checked in CI (`cargo bench --bench request_path -- --check`, job
+`alloc-budget`): above budget fails, more than 2 below fails until the budget is lowered in the same PR.
+
+Baseline at `1f37fed` (library unchanged since `f42b6ba`), allocations per request, Linux x86-64
+(macOS: one more per request under OTLP):
+
+| scenario | telemetry off | OTLP (`BRRTR_BENCH_OTEL=prod`) | JSON log layer |
+|---|---:|---:|---:|
+| `get_pet` | 129 | 181 | 264 |
+| `list_pets_query` | 157 | 211 | 290 |
+| `get_post_2_params` | 131 | 183 | 267 |
+| `add_pet_json_body` | 120 | 174 | 254 |
+| `secure_jwt` | 134 | 200 | 278 |
+
+`get_pet` by stage with telemetry off (18-core Apple-silicon Mac; inlining decides what a frame is
+called, so the split differs on Linux): parse 21, route 2, security 1, dispatch 26, handler 27,
+middleware 21, telemetry 12, write 5, inlined into `AppService::serve` 12, other 2.
+
+Same machine, quiet, `get_pet`: 11,354 bytes and 28.9 µs per request with telemetry off, 18,521 bytes
+and 32.3 µs with OTLP, 25,084 bytes and 44.6 µs with the JSON log layer. Goose
+(`examples/api_load_test.rs`, 500 users, 30 s) against the release pet store: about 133,000 requests
+per second with no failures, p50 3 ms, p99 3 to 4 ms, RSS 102 to 103 MiB (116 MiB with OTLP). The three
+telemetry configurations give the same throughput, so on one machine the load generator is the limit:
+that figure can show a large regression, not a small gain.
+
+Two measuring defects fixed in the same pass: `BRRTR_BENCH_SITES=<n>` sampled on the counter its own
+allocations advanced (only n = 1 was trustworthy), and counts of `secure_jwt` with telemetry fell with
+the request rate because the JWT decision log drops events past 10,000 a second. Details and the
+before/after script: [`llmwiki/topics/request-path-copies.md`](../../llmwiki/topics/request-path-copies.md#the-allocation-budget).
+
 ## For the PriceWhisperer pass
 
 - benzinga-analyst-ingestor startup pass clones the whole JSON response 3–4× per 50-ticker

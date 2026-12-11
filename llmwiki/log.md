@@ -527,3 +527,13 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
 - `generator::measured_stacks`: suggestion, hysteresis and low-sample rules, in-place YAML edits, unified diff,
   `--target suite-config` for BFF sub-specs.
 - [`topics/handler-stack-memory.md`](./topics/handler-stack-memory.md#sizes-from-measurements-brrtrouter-gen-stack-sizes-2026-11-11).
+
+## [2026-12-11] feature | Allocation budget gate for the request path (Epic 17, story 17.1)
+- `cargo bench --bench request_path -- --check` against `benches/alloc_budget.toml` (every non-BFF scenario; telemetry
+  off, OTLP, JSON log); CI job `alloc-budget`; over budget fails, more than 2 under fails until the budget is lowered.
+- `BRRTR_BENCH_SITES` fixed for any period (sampler allocations not counted, varying distance); `--by-stage`;
+  `scripts/perf-before-after.sh <base-ref>` prints the before/after tables for a PR.
+- Baseline `get_pet`: 129 / 181 / 264 allocations. Counting runs stay short: the JWT decision log's 10,000/s limit
+  lowers `secure_jwt`'s count at high request rates.
+- [`topics/request-path-copies.md`](./topics/request-path-copies.md#the-allocation-budget),
+  [`topics/access-log-and-span-toggles.md`](./topics/access-log-and-span-toggles.md#cost-benchesrequest_pathrs-per-request).
