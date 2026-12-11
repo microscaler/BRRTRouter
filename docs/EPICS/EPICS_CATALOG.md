@@ -32,6 +32,7 @@
 | 14 | SPIFFE X.509 / mTLS / Federation | ZERO_TRUST, epic | Feature | [ZERO_TRUST/epic-14-spiffe-mtls-federation/](ZERO_TRUST/epic-14-spiffe-mtls-federation/) | [#411](https://github.com/microscaler/BRRTRouter/issues/411) |
 | 15 | OpenAPI surface completion | OPENAPI_SURFACE, epic | Feature | [OPENAPI_SURFACE/epic-15-openapi-surface-completion/](OPENAPI_SURFACE/epic-15-openapi-surface-completion/) | [#412](https://github.com/microscaler/BRRTRouter/issues/412) |
 | 16 | Release & observability maturity | RELEASE_MATURITY, epic | Feature | [RELEASE_MATURITY/epic-16-release-and-observability/](RELEASE_MATURITY/epic-16-release-and-observability/) | [#413](https://github.com/microscaler/BRRTRouter/issues/413) |
+| 17 | Allocation-free request path (JSF) | `jsf-request-path` | Epic | [JSF_REQUEST_PATH/epic-17-allocation-free-request-path](JSF_REQUEST_PATH/epic-17-allocation-free-request-path/README.md) | [#590](https://github.com/microscaler/BRRTRouter/issues/590) |
 
 **GitHub metadata mapping:**
 - **Labels** → Theme + role: `bff-proxy`, `idam`, `uri-request-target`, `framework-maturity`, `zero-trust`, `openapi-surface`, `release-maturity`; epics also get `epic`, stories get `story`.
@@ -46,5 +47,6 @@
 - **ZERO_TRUST** (Epic 14): [ZERO_TRUST/README.md](ZERO_TRUST/README.md) · [BUILD_BOARD.md](ZERO_TRUST/BUILD_BOARD.md) — **critical mTLS**
 - **OPENAPI_SURFACE** (Epic 15): [OPENAPI_SURFACE/README.md](OPENAPI_SURFACE/README.md) · [BUILD_BOARD.md](OPENAPI_SURFACE/BUILD_BOARD.md)
 - **RELEASE_MATURITY** (Epic 16): [RELEASE_MATURITY/README.md](RELEASE_MATURITY/README.md) · [BUILD_BOARD.md](RELEASE_MATURITY/BUILD_BOARD.md)
+- **JSF_REQUEST_PATH** (Epic 17): [JSF_REQUEST_PATH/README.md](JSF_REQUEST_PATH/README.md) · [BUILD_BOARD.md](JSF_REQUEST_PATH/BUILD_BOARD.md)
 
 **Parked (no epic):** [PARKED.md](PARKED.md) — WebSocket, callback auto-fire engine, radix rewrite.
