@@ -26,7 +26,41 @@
 //!
 //! Results are printed as a table and as one JSON line per scenario (prefix `JSON `) so two
 //! runs (before/after a change) can be compared. See docs/perf/copy-and-borrow-audit.md.
+//!
+//! # The allocation budget
+//!
+//! ```text
+//! cargo bench --bench request_path -- --check           # counts against benches/alloc_budget.toml
+//! cargo bench --bench request_path -- --check-sampler   # the site sampler agrees with itself
+//! BRRTR_BENCH_LOG=off BRRTR_BENCH_SITES=1 BRRTR_BENCH_N=300 \
+//!   cargo bench --bench request_path -- --by-stage get_pet   # where the allocations are
+//! ```
+//!
+//! `--check` measures every non-BFF scenario under the three telemetry configurations of the
+//! budget (`off`: `BRRTR_BENCH_LOG=off`; `otlp`: `BRRTR_BENCH_OTEL=prod`; `json_log`: the
+//! default), each in a child process of this binary since a subscriber is installed once per
+//! process, and fails on a count above its budget, on a count more than 2 below it (lower the
+//! budget in the same PR) and on a scenario the budget and the bench do not share. The children
+//! run without the caller's `BRRTR_*`, `OTEL_*` and `RUST_LOG` variables. `BRRTR_ALLOC_BUDGET`
+//! names another budget file; `BRRTR_BENCH_CHECK_N` the requests per round (default 1,000).
+//!
+//! Keep the rounds short. The JWT decision log is limited to 10,000 INFO events a second
+//! (`InfoLogLevelRateLimiter`); a `secure_jwt` run that sends more than that within a second has
+//! the rest dropped, and a dropped event allocates less, so its count under `otlp` and
+//! `json_log` falls with the request rate (201 to 189 under OTLP at n = 5,000 on an 18-core
+//! Mac). At 1,000 a round the whole scenario is 7,000 requests (2,000 warm-up and five rounds)
+//! and the budget is the cost of a request that is logged in full.
+//!
+//! `BRRTR_BENCH_SITES=<every>` samples one allocation's call site in `every` on average. What
+//! the sampler itself allocates (the backtrace, the site table) is neither counted nor sampled,
+//! and the distance between samples varies, so any period gives the shares of `1`, including
+//! one that divides the count per request. `--by-stage` adds the table grouped by stage of the
+//! request path.
 
+#[path = "support/alloc_budget.rs"]
+mod alloc_budget;
+
+use alloc_budget::{Budget, Measured, Stage};
 use brrtrouter::dispatcher::{Dispatcher, HandlerRequest};
 use brrtrouter::middleware::{CorsMiddlewareBuilder, MemoryMiddleware, MetricsMiddleware};
 use brrtrouter::router::Router;
@@ -77,39 +111,88 @@ fn counted_thread() -> bool {
 }
 
 /// Diagnostics: `BRRTR_BENCH_SITES=<every>` samples every `every`-th allocation of the measured
-/// phase and prints the most frequent call sites (a few frames above the allocator).
+/// phase and prints the most frequent call sites (a few frames above the allocator), and with
+/// `--by-stage` the same samples grouped by stage of the request path.
 static SITE_EVERY: AtomicU64 = AtomicU64::new(0);
-static SITES: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> =
-    std::sync::Mutex::new(None);
+/// Position among the allocations that may be sampled. Not `ALLOCS`: only the request path's
+/// own allocations advance it, never the sampler's (see `note`).
+static SAMPLE_TICK: AtomicU64 = AtomicU64::new(0);
+/// The position of the next sample, and the generator state its distance is drawn from.
+static SAMPLE_NEXT: AtomicU64 = AtomicU64::new(0);
+static SAMPLE_RNG: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+
+/// Distance to the next sample: uniform in `1..=2 * every - 1`, so `every` on average.
+///
+/// A fixed distance aliases with the request: with 129 allocations per request a period of 43
+/// would only ever look at three positions of it. A varying distance visits every position at
+/// the same rate whatever the period. (xorshift64; racing threads may reuse a state, which
+/// only repeats one distance.)
+fn sample_gap(every: u64) -> u64 {
+    if every <= 1 {
+        return 1;
+    }
+    let mut x = SAMPLE_RNG.load(Ordering::Relaxed);
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    SAMPLE_RNG.store(x, Ordering::Relaxed);
+    1 + x % (2 * every - 1)
+}
+static SITES: std::sync::Mutex<Option<SiteSamples>> = std::sync::Mutex::new(None);
+
+#[derive(Default)]
+struct SiteSamples {
+    by_site: std::collections::HashMap<String, u64>,
+    by_stage: std::collections::BTreeMap<Stage, u64>,
+}
+
+/// Frames that are the allocator, the standard library or a container: they say where the
+/// memory was asked for, not who asked. Their generic arguments name the caller's types, so
+/// they must not reach the stage rules either.
+fn plumbing(f: &str) -> bool {
+    f.starts_with("std::")
+        || f.starts_with("core::")
+        || f.starts_with("alloc::")
+        || f.starts_with("<alloc")
+        || f.starts_with("<core")
+        || f.starts_with("<std")
+        || f.starts_with("request_path::")
+        || f.starts_with("__rust")
+        || f.starts_with("__rg_")
+        || f.starts_with("<smallvec")
+        || f.starts_with("smallvec")
+        || f.starts_with("<hashbrown")
+        || f.starts_with("hashbrown")
+        || f.starts_with("<serde")
+        || f.starts_with("serde")
+        || f.starts_with("<&")
+        || f.starts_with("<T as")
+}
 
 fn sample_site() {
     let bt = std::backtrace::Backtrace::force_capture().to_string();
-    let frames: Vec<&str> = bt
+    // Function names, innermost first (the `at file:line` lines have no `N: ` prefix).
+    let names: Vec<&str> = bt
         .lines()
-        .filter_map(|l| l.trim().split_once(": ").map(|(_, f)| f))
-        .filter(|f| {
-            !(f.starts_with("std::")
-                || f.starts_with("core::")
-                || f.starts_with("alloc::")
-                || f.starts_with("<alloc")
-                || f.starts_with("<core")
-                || f.starts_with("<std")
-                || f.starts_with("request_path::")
-                || f.starts_with("__rust")
-                || f.starts_with("<smallvec")
-                || f.starts_with("smallvec")
-                || f.starts_with("<serde")
-                || f.starts_with("serde")
-                || f.starts_with("<&")
-                || f.starts_with("<T as"))
+        .filter_map(|l| {
+            let (n, f) = l.trim().split_once(": ")?;
+            n.bytes().all(|b| b.is_ascii_digit()).then_some(f)
         })
-        .take(3)
+        .filter(|f| !plumbing(f))
         .collect();
-    let key = frames.join("  <-  ");
+    let stage = alloc_budget::stage_of(names.iter().copied());
+    // The site keeps hashbrown's frames out too (they are plumbing for the stage); the frames
+    // above say which map grew.
+    let key = names
+        .iter()
+        .take(3)
+        .copied()
+        .collect::<Vec<_>>()
+        .join("  <-  ");
     if let Ok(mut m) = SITES.lock() {
-        *m.get_or_insert_with(Default::default)
-            .entry(key)
-            .or_insert(0) += 1;
+        let samples = m.get_or_insert_with(Default::default);
+        *samples.by_site.entry(key).or_insert(0) += 1;
+        *samples.by_stage.entry(stage).or_insert(0) += 1;
     }
 }
 
@@ -117,15 +200,25 @@ fn note(size: usize) {
     if !counted_thread() {
         return;
     }
-    let n = ALLOCS.fetch_add(1, Ordering::Relaxed);
+    // What the sampler and the tracer allocate while they look at an allocation is theirs, not
+    // the request's: it is not counted and does not move the sampling position. (It used to do
+    // both, so a period above 1 sampled the same few positions of each request over and over.)
+    if IN_TRACE.try_with(std::cell::Cell::get).unwrap_or(false) {
+        return;
+    }
+    ALLOCS.fetch_add(1, Ordering::Relaxed);
     let every = SITE_EVERY.load(Ordering::Relaxed);
-    if every > 0 && n % every == 0 {
-        let _ = IN_TRACE.try_with(|t| {
-            if !t.replace(true) {
-                sample_site();
-                t.set(false);
-            }
-        });
+    if every > 0 {
+        let tick = SAMPLE_TICK.fetch_add(1, Ordering::Relaxed);
+        if tick >= SAMPLE_NEXT.load(Ordering::Relaxed) {
+            SAMPLE_NEXT.store(tick + sample_gap(every), Ordering::Relaxed);
+            let _ = IN_TRACE.try_with(|t| {
+                if !t.replace(true) {
+                    sample_site();
+                    t.set(false);
+                }
+            });
+        }
     }
     BYTES.fetch_add(size as u64, Ordering::Relaxed);
     if size >= 64 << 10 {
@@ -522,9 +615,18 @@ fn main() {
     if args.iter().any(|a| a == "--list") {
         return;
     }
+    if args.iter().any(|a| a == "--check") {
+        std::process::exit(check_budget());
+    }
+    if args.iter().any(|a| a == "--check-sampler") {
+        std::process::exit(check_sampler());
+    }
     // `cargo bench` passes `--bench`; anything else (a test run of all targets) gets a short
     // smoke run that only checks every scenario answers as expected.
     let bench = args.iter().any(|a| a == "--bench");
+    let by_stage = args.iter().any(|a| a == "--by-stage");
+    // The budget's scenarios only: no BFF service, no downstream.
+    let no_bff = args.iter().any(|a| a == "--no-bff");
     let filter: Option<String> = args.iter().find(|a| !a.starts_with('-')).cloned();
     let n: u64 = std::env::var("BRRTR_BENCH_N")
         .ok()
@@ -636,7 +738,8 @@ fn main() {
             bff: true,
         },
     ];
-    let (bff_app, bff_addr) = start_bff(downstream());
+    let bff = (!no_bff).then(|| start_bff(downstream()));
+    let bff_addr = bff.as_ref().map(|(_, addr)| *addr);
     // JWKS fetch happens in the background at provider start: give it a moment.
     std::thread::sleep(Duration::from_millis(500));
     println!(
@@ -647,8 +750,16 @@ fn main() {
         if filter.as_deref().is_some_and(|f| !sc.name.contains(f)) {
             continue;
         }
+        let target = if sc.bff {
+            match bff_addr {
+                Some(a) => a,
+                None => continue,
+            }
+        } else {
+            addr
+        };
         eprintln!("scenario {} ...", sc.name);
-        let mut s = TcpStream::connect(if sc.bff { bff_addr } else { addr }).unwrap();
+        let mut s = TcpStream::connect(target).unwrap();
         s.set_nodelay(true).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let mut buf = vec![0u8; 1 << 20];
@@ -671,6 +782,8 @@ fn main() {
             if let Ok(mut m) = SITES.lock() {
                 *m = Some(Default::default());
             }
+            SAMPLE_TICK.store(0, Ordering::Relaxed);
+            SAMPLE_NEXT.store(0, Ordering::Relaxed);
             SITE_EVERY.store(every, Ordering::Relaxed);
         }
         let (mut allocs, mut bytes, mut micros, mut large) =
@@ -706,21 +819,44 @@ fn main() {
             v[v.len() / 2]
         };
         SITE_EVERY.store(0, Ordering::Relaxed);
-        if let Some(sites) = SITES.lock().ok().and_then(|mut m| m.take()) {
-            let total: u64 = sites.values().sum();
-            let mut v: Vec<_> = sites.into_iter().collect();
-            v.sort_by(|a, b| b.1.cmp(&a.1));
-            eprintln!("allocation sites ({total} samples):");
-            for (k, c) in v.iter().take(60) {
-                eprintln!("{:6.1}%  {k}", 100.0 * *c as f64 / total as f64);
-            }
-        }
+        let samples = SITES.lock().ok().and_then(|mut m| m.take());
         let (a, b, m, l) = (
             med(&mut allocs),
             med(&mut bytes),
             med(&mut micros),
             med(&mut large),
         );
+        if let Some(samples) = samples {
+            let total: u64 = samples.by_site.values().sum();
+            let mut v: Vec<_> = samples.by_site.into_iter().collect();
+            v.sort_by(|x, y| y.1.cmp(&x.1).then_with(|| x.0.cmp(&y.0)));
+            eprintln!("allocation sites ({total} samples):");
+            for (k, c) in v.iter().take(60) {
+                eprintln!("{:6.1}%  {k}", 100.0 * *c as f64 / total as f64);
+            }
+            if by_stage {
+                let shares = alloc_budget::shares(&samples.by_stage);
+                eprintln!(
+                    "by stage ({total} samples, {a:.1} allocations per request):\n{:<24} {:>12} {:>8}",
+                    "stage", "allocs/req", "share"
+                );
+                for stage in Stage::ALL {
+                    let share = shares.get(&stage).copied().unwrap_or(0.0);
+                    eprintln!(
+                        "{:<24} {:>12.1} {:>7.1}%",
+                        stage.name(),
+                        a * share / 100.0,
+                        share
+                    );
+                    println!(
+                        "STAGE {{\"scenario\":\"{}\",\"stage\":\"{}\",\"share\":{share:.3},\"allocs_per_req\":{:.2},\"samples\":{total}}}",
+                        sc.name,
+                        stage.name(),
+                        a * share / 100.0
+                    );
+                }
+            }
+        }
         println!(
             "{:<20} {:>12.1} {:>14.0} {:>12.2} {:>10.3}",
             sc.name, a, b, m, l
@@ -731,5 +867,200 @@ fn main() {
         );
     }
     drop(app);
-    drop(bff_app);
+    drop(bff);
+}
+
+/// Value of `"key":` in one of this bench's own `JSON ` / `STAGE ` lines (flat, no escapes).
+fn json_field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let rest = &line[line.find(&format!("\"{key}\":"))? + key.len() + 3..];
+    let end = rest.find([',', '}'])?;
+    Some(rest[..end].trim_matches('"'))
+}
+
+/// The environment of each budget configuration (see `alloc_budget::CONFIGS`).
+fn config_env(config: &str) -> &'static [(&'static str, &'static str)] {
+    match config {
+        "off" => &[("BRRTR_BENCH_LOG", "off")],
+        "otlp" => &[("BRRTR_BENCH_OTEL", "prod")],
+        _ => &[],
+    }
+}
+
+/// Runs this binary again as a measuring child: the budget's scenarios only, the given
+/// configuration, and none of the caller's `BRRTR_*`, `OTEL_*` or `RUST_LOG` settings (they
+/// change what a request allocates). Returns the child's stdout.
+fn measure_child(config: &str, env: &[(&str, &str)], args: &[&str]) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+    let mut cmd = std::process::Command::new(exe);
+    for (k, _) in std::env::vars_os() {
+        let name = k.to_string_lossy();
+        if name.starts_with("BRRTR_") || name.starts_with("OTEL_") || name == "RUST_LOG" {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.args(["--bench", "--no-bff"]).args(args);
+    cmd.envs(config_env(config).iter().copied());
+    cmd.envs(env.iter().copied());
+    cmd.stderr(std::process::Stdio::null());
+    let out = cmd.output().map_err(|e| format!("[{config}] spawn: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("[{config}] measuring run failed: {}", out.status));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn measured(stdout: &str) -> Vec<Measured> {
+    stdout
+        .lines()
+        .filter(|l| l.starts_with("JSON "))
+        .filter_map(|l| {
+            Some(Measured {
+                scenario: json_field(l, "scenario")?.to_string(),
+                allocs: json_field(l, "allocs_per_req")?.parse().ok()?,
+            })
+        })
+        .collect()
+}
+
+/// `--check`: every non-BFF scenario under every telemetry configuration against the budget.
+/// Returns the process exit code.
+fn check_budget() -> i32 {
+    let path = std::env::var("BRRTR_ALLOC_BUDGET").unwrap_or_else(|_| {
+        concat!(env!("CARGO_MANIFEST_DIR"), "/benches/alloc_budget.toml").to_string()
+    });
+    let budget = match std::fs::read_to_string(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| Budget::parse(&t))
+    {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("alloc budget: {path}: {e}");
+            return 1;
+        }
+    };
+    let n = std::env::var("BRRTR_BENCH_CHECK_N").unwrap_or_else(|_| "1000".into());
+    let mut failures = Vec::new();
+    println!(
+        "{:<10} {:<20} {:>10} {:>8}",
+        "config", "scenario", "allocs/req", "budget"
+    );
+    for config in alloc_budget::CONFIGS {
+        let got = match measure_child(config, &[("BRRTR_BENCH_N", n.as_str())], &[]) {
+            Ok(out) => measured(&out),
+            Err(e) => {
+                failures.push(e);
+                continue;
+            }
+        };
+        if got.is_empty() {
+            failures.push(format!("[{config}] the measuring run reported no scenario"));
+        }
+        for m in &got {
+            let allowed = budget
+                .configs
+                .get(config)
+                .and_then(|rows| rows.get(&m.scenario))
+                .map_or_else(|| "-".to_string(), u64::to_string);
+            println!(
+                "{:<10} {:<20} {:>10.2} {:>8}",
+                config, m.scenario, m.allocs, allowed
+            );
+        }
+        failures.extend(alloc_budget::check(&budget, config, &got));
+    }
+    if failures.is_empty() {
+        println!("alloc budget: ok ({path})");
+        0
+    } else {
+        eprintln!("alloc budget: FAILED ({path})");
+        for f in &failures {
+            eprintln!("  {f}");
+        }
+        1
+    }
+}
+
+/// `--check-sampler`: `BRRTR_BENCH_SITES=37`, and a period that divides the count per request,
+/// give the by-stage shares of `=1` within 2 points, and sampling does not change the count
+/// per request. Returns the process exit code.
+fn check_sampler() -> i32 {
+    let run =
+        |every: &str, n: &str| -> Result<(std::collections::BTreeMap<Stage, f64>, u64), String> {
+            let out = measure_child(
+                "off",
+                &[("BRRTR_BENCH_SITES", every), ("BRRTR_BENCH_N", n)],
+                &["--by-stage", "get_pet"],
+            )?;
+            let mut shares = std::collections::BTreeMap::new();
+            for l in out.lines().filter(|l| l.starts_with("STAGE ")) {
+                let stage = Stage::ALL
+                    .into_iter()
+                    .find(|s| Some(s.name()) == json_field(l, "stage"));
+                let share = json_field(l, "share").and_then(|v| v.parse::<f64>().ok());
+                if let (Some(stage), Some(share)) = (stage, share) {
+                    shares.insert(stage, share);
+                }
+            }
+            let count = measured(&out)
+                .first()
+                .map(|m| alloc_budget::whole(m.allocs))
+                .ok_or("no measurement")?;
+            if shares.is_empty() {
+                return Err(format!("BRRTR_BENCH_SITES={every}: no by-stage table"));
+            }
+            Ok((shares, count))
+        };
+    let plain = measure_child("off", &[("BRRTR_BENCH_N", "300")], &["get_pet"]).map(|out| {
+        measured(&out)
+            .first()
+            .map(|m| alloc_budget::whole(m.allocs))
+    });
+    let result = (|| -> Result<(), String> {
+        let unsampled = plain?.ok_or("no unsampled measurement")?;
+        let (every_1, count_1) = run("1", "300")?;
+        let (every_37, count_37) = run("37", "3000")?;
+        // A period that divides the count per request (129 = 3 x 43 at the baseline): the
+        // case a fixed sampling distance cannot handle.
+        let divisor = (2..=unsampled)
+            .rev()
+            .find(|d| unsampled % d == 0 && *d < unsampled)
+            .unwrap_or(2)
+            .to_string();
+        let (every_div, count_div) = run(&divisor, "3000")?;
+        println!(
+            "{:<24} {:>8} {:>8} {:>8}",
+            "stage",
+            "every=1",
+            "every=37",
+            format!("every={divisor}")
+        );
+        for stage in Stage::ALL {
+            println!(
+                "{:<24} {:>7.1}% {:>7.1}% {:>7.1}%",
+                stage.name(),
+                every_1.get(&stage).copied().unwrap_or(0.0),
+                every_37.get(&stage).copied().unwrap_or(0.0),
+                every_div.get(&stage).copied().unwrap_or(0.0)
+            );
+        }
+        if count_div != unsampled {
+            return Err("sampling changed the count per request".into());
+        }
+        alloc_budget::shares_agree(&every_1, &every_div, 2.0)?;
+        println!("allocations per request: {unsampled} unsampled, {count_1} at every=1, {count_37} at every=37");
+        if count_1 != unsampled || count_37 != unsampled {
+            return Err("sampling changed the count per request".into());
+        }
+        alloc_budget::shares_agree(&every_1, &every_37, 2.0)
+    })();
+    match result {
+        Ok(()) => {
+            println!("site sampler: ok");
+            0
+        }
+        Err(e) => {
+            eprintln!("site sampler: FAILED\n{e}");
+            1
+        }
+    }
 }

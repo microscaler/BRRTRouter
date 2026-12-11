@@ -1,0 +1,43 @@
+# Allocations per request allowed on the request path (Epic 17, story 17.1).
+#
+# Checked by `cargo bench --bench request_path -- --check` (CI job `alloc-budget`): every non-BFF
+# scenario of benches/request_path.rs, one table per telemetry configuration:
+#
+#   off        BRRTR_BENCH_LOG=off      no subscriber
+#   otlp       BRRTR_BENCH_OTEL=prod    what a service with an OTLP endpoint installs
+#   json_log   (default)                the JSON log layer at INFO
+#
+# A count above its budget fails. A count more than 2 below its budget fails too: lower the
+# number here in the same PR, so the budget only ever goes down. Raising a number needs a
+# reason in the PR and a row in docs/EPICS/JSF_REQUEST_PATH/BUILD_BOARD.md.
+#
+# The top-level tables are Linux x86-64 (what CI measures). `[macos.<config>]` replaces single
+# rows on macOS, where the OTLP path makes one allocation more per request.
+
+[off]
+get_pet = 129
+list_pets_query = 157
+get_post_2_params = 131
+add_pet_json_body = 120
+secure_jwt = 134
+
+[otlp]
+get_pet = 181
+list_pets_query = 211
+get_post_2_params = 183
+add_pet_json_body = 174
+secure_jwt = 200
+
+[json_log]
+get_pet = 264
+list_pets_query = 290
+get_post_2_params = 267
+add_pet_json_body = 254
+secure_jwt = 278
+
+[macos.otlp]
+get_pet = 182
+list_pets_query = 212
+get_post_2_params = 184
+add_pet_json_body = 175
+secure_jwt = 201
