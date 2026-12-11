@@ -18,3 +18,10 @@ Rules:
 1. Wire behaviour is pinned by a test before the change (headers, status, body bytes), so the diff is provably allocation-only.
 2. A story that removes allocations but worsens latency, throughput or memory does not merge as is: the PR says so and proposes the alternative.
 3. Results are appended to the budget ledger in [`BUILD_BOARD.md`](BUILD_BOARD.md) and to `docs/perf/copy-and-borrow-audit.md`.
+
+## Workflow rules
+
+1. **Strictly serial, off main.** One story, one PR, one at a time. Every PR is branched from `main` with base `main`. No stacked PRs, no git worktrees, no second clone, no parallel work. The next story starts only when the previous PR is merged.
+2. **Review comments are part of the work.** For every PR: read the comments, the review threads and the CI checks. Each one is either fixed in a new commit on that PR's branch (never force-pushed) or answered with the reason it is not being changed. Reply on the thread with what changed and in which commit, then resolve it. A thread is never resolved unanswered. A failing check counts as a comment.
+3. **Gate for the next story:** the previous PR is merged and has no unresolved threads.
+4. **Checkout hygiene.** Work in the main checkout only; it is clean and on `main` whenever work pauses.
