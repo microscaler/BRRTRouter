@@ -54,7 +54,7 @@ use regex::Regex;
 use tracing::{debug, warn};
 
 use crate::dispatcher::{HandlerRequest, HandlerResponse, HeaderVec};
-use crate::middleware::{MetricsMiddleware, Middleware};
+use crate::middleware::{AfterRequestParts, MetricsMiddleware, Middleware};
 
 /// Default CORS `Access-Control-Allow-Methods` list (Epic 11 / Story 11.1).
 ///
@@ -148,6 +148,16 @@ static HEADER_NAMES: LazyLock<HeaderNames> = LazyLock::new(|| HeaderNames {
     allow_private_network: Arc::from("access-control-allow-private-network"),
     vary: Arc::from("vary"),
 });
+
+/// The request headers the `after` hook reads: `Origin`, and what the same-origin check reads
+/// (`Host`, or the forwarded headers when they are trusted; see [`effective_server_authority`]).
+const AFTER_HEADERS: &[&str] = &[
+    "origin",
+    "host",
+    "forwarded",
+    "x-forwarded-host",
+    "x-forwarded-port",
+];
 
 /// The policy for a route without an `x-cors` extension.
 static INHERIT: RouteCorsPolicy = RouteCorsPolicy::Inherit;
@@ -1144,6 +1154,11 @@ impl Default for CorsMiddleware {
 }
 
 impl Middleware for CorsMiddleware {
+    /// `after` reads `Origin`, and `Host` or the forwarded headers for the same-origin check.
+    fn after_request_parts(&self) -> AfterRequestParts {
+        AfterRequestParts::NONE.with_headers(AFTER_HEADERS)
+    }
+
     /// Handle CORS preflight requests (OPTIONS)
     ///
     /// Validates the Origin header and requested method/headers, then returns

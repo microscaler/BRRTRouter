@@ -311,6 +311,11 @@ impl Default for MemoryMiddleware {
 }
 
 impl Middleware for MemoryMiddleware {
+    /// `after` reads the handler name only.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE
+    }
+
     fn before(&self, _req: &HandlerRequest) -> Option<HandlerResponse> {
         // Update general stats. (A sample is a read of /proc/self/smaps on Linux: as a
         // per-request middleware this costs two reads per request. Generated services hand the

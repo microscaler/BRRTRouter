@@ -628,6 +628,11 @@ impl MetricsMiddleware {
 /// Uses `Ordering::Relaxed` for atomic operations to minimize overhead.
 /// Metrics are eventually consistent but extremely low-cost to collect.
 impl Middleware for MetricsMiddleware {
+    /// `after` records the route path and the status.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE.with_path()
+    }
+
     /// Increment request counters before processing
     ///
     /// Called for every request that reaches the dispatcher.
