@@ -883,11 +883,33 @@ mod tests {
     /// `http://` JWKS URL should never pay for certificate parsing.
     #[test]
     fn plaintext_scheme_does_not_require_tls_config() {
-        let url = Url::parse("http://127.0.0.1:1/jwks.json").unwrap();
-        let err = connect_client(&url, &HttpFetchOptions::default()).unwrap_err();
+        // A port that is listening, then is not (not a fixed low port: what answers there
+        // depends on the machine).
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let url = Url::parse(&format!("http://127.0.0.1:{port}/jwks.json")).unwrap();
+
+        // While it listens, a plaintext connect succeeds: no trust store is involved.
+        let live = connect_client(&url, &HttpFetchOptions::default());
+        assert!(live.is_ok(), "plaintext connect failed: {:?}", live.err());
+        drop(live);
+        drop(listener);
+
+        // Once nothing listens there, whatever fails is the connection, never TLS material.
+        let dead = connect_client(&url, &HttpFetchOptions::default());
+        // Linux reports the refusal at connect time.
+        #[cfg(target_os = "linux")]
         assert!(
-            matches!(err, HttpFetchError::Connect(_)),
-            "expected a connect failure on a dead port, got {err:?}"
+            matches!(dead, Err(HttpFetchError::Connect(_))),
+            "expected a connect failure on a dead port, got {dead:?}"
+        );
+        // On macOS `may`'s connect returns a stream for a refused port (on a coroutine and off
+        // one), so the refusal is not seen here: the test used to fail on that, not on anything
+        // to do with TLS. A failure, if there is one, must still be a connect failure.
+        #[cfg(not(target_os = "linux"))]
+        assert!(
+            matches!(dead, Ok(_) | Err(HttpFetchError::Connect(_))),
+            "expected a client or a connect failure on a dead port, got {dead:?}"
         );
     }
 }
