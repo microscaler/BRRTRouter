@@ -45,7 +45,8 @@ pub use route_config::{
 pub use vary_merge::merge_vary_field_value;
 
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::Duration;
 
 use http::Method;
@@ -122,6 +123,73 @@ fn effective_server_authority(req: &HandlerRequest, trust_forwarded: bool) -> Op
         }
     }
     req.get_header("host").map(Cow::Borrowed)
+}
+
+/// The response header names the `after` hook sets, each allocated once for the process. Setting
+/// a header then clones an `Arc` instead of allocating the name again on every request.
+struct HeaderNames {
+    allow_origin: Arc<str>,
+    allow_methods: Arc<str>,
+    allow_headers: Arc<str>,
+    allow_credentials: Arc<str>,
+    expose_headers: Arc<str>,
+    timing_allow_origin: Arc<str>,
+    allow_private_network: Arc<str>,
+    vary: Arc<str>,
+}
+
+static HEADER_NAMES: LazyLock<HeaderNames> = LazyLock::new(|| HeaderNames {
+    allow_origin: Arc::from("access-control-allow-origin"),
+    allow_methods: Arc::from("access-control-allow-methods"),
+    allow_headers: Arc::from("access-control-allow-headers"),
+    allow_credentials: Arc::from("access-control-allow-credentials"),
+    expose_headers: Arc::from("access-control-expose-headers"),
+    timing_allow_origin: Arc::from("timing-allow-origin"),
+    allow_private_network: Arc::from("access-control-allow-private-network"),
+    vary: Arc::from("vary"),
+});
+
+/// The policy for a route without an `x-cors` extension.
+static INHERIT: RouteCorsPolicy = RouteCorsPolicy::Inherit;
+
+/// Response header values that depend only on one policy's configuration (the global policy or
+/// a route's `x-cors` object), joined once instead of on every request.
+struct PolicyValues {
+    /// `Access-Control-Allow-Methods`.
+    allow_methods: String,
+    /// `Access-Control-Allow-Headers`.
+    allow_headers: String,
+    /// `Access-Control-Expose-Headers` for a response that does not carry the header yet: the
+    /// configured names, then `server-timing` while that header is on. `None`: nothing to expose.
+    expose_headers: Option<String>,
+}
+
+impl PolicyValues {
+    fn new(methods: &[Method], headers: &[String], expose: &[String]) -> Self {
+        Self {
+            allow_methods: methods
+                .iter()
+                .map(Method::as_str)
+                .collect::<Vec<_>>()
+                .join(", "),
+            allow_headers: headers.join(", "),
+            expose_headers: exposed_header_list(
+                None,
+                expose,
+                crate::server::server_timing::enabled(),
+            ),
+        }
+    }
+}
+
+/// Everything the `after` hook writes that does not depend on the request, built on first use
+/// (see [`CorsMiddleware::prebuilt`]).
+struct Prebuilt {
+    global: PolicyValues,
+    /// Routes with their own `x-cors` object, by handler name.
+    routes: HashMap<String, PolicyValues>,
+    /// `Vary` for a response that has none yet.
+    vary: String,
 }
 
 /// Tokens CORS adds to `Vary` (stable order for [`vary_merge::merge_vary_field_value`]).
@@ -262,9 +330,46 @@ pub struct CorsMiddleware {
     /// [Private Network Access](https://wicg.github.io/private-network-access/): emit
     /// `Access-Control-Allow-Private-Network` when enabled and the request participates in PNA.
     pub(crate) allow_private_network_access: bool,
+    /// Header values built from the fields above on the first request; see [`Self::prebuilt`].
+    prebuilt: OnceLock<Prebuilt>,
 }
 
 impl CorsMiddleware {
+    /// The request-independent header values of this configuration.
+    ///
+    /// Built on the first request rather than in the constructors: the `with_*` methods and the
+    /// crate's own set-up code change the configuration after construction, and a middleware is
+    /// only shared (and so immutable) once it is registered. Methods that change a field these
+    /// values are built from clear them again.
+    fn prebuilt(&self) -> &Prebuilt {
+        self.prebuilt.get_or_init(|| Prebuilt {
+            global: PolicyValues::new(
+                &self.allowed_methods,
+                &self.allowed_headers,
+                &self.expose_headers,
+            ),
+            routes: self
+                .route_policies
+                .iter()
+                .filter_map(|(handler, policy)| match policy {
+                    RouteCorsPolicy::Custom(config) => Some((
+                        handler.clone(),
+                        PolicyValues::new(
+                            &config.allowed_methods,
+                            &config.allowed_headers,
+                            &config.expose_headers,
+                        ),
+                    )),
+                    RouteCorsPolicy::Inherit | RouteCorsPolicy::Disabled => None,
+                })
+                .collect(),
+            vary: vary_merge::merge_vary_field_value(
+                None,
+                cors_vary_tokens(self.allow_private_network_access),
+            ),
+        })
+    }
+
     /// Global origin validation for this middleware (exact list, wildcard, regex, or custom).
     #[must_use]
     pub fn global_origin_validation(&self) -> &OriginValidation {
@@ -298,6 +403,8 @@ impl CorsMiddleware {
     #[must_use]
     pub fn with_allow_private_network_access(mut self, allow: bool) -> Self {
         self.allow_private_network_access = allow;
+        // `Vary` depends on it.
+        self.prebuilt = OnceLock::new();
         self
     }
 
@@ -393,6 +500,7 @@ impl CorsMiddleware {
             metrics_sink: None,
             trust_forwarded_host: false,
             allow_private_network_access: false,
+            prebuilt: OnceLock::new(),
         }
     }
 
@@ -438,6 +546,7 @@ impl CorsMiddleware {
             metrics_sink: global_config.metrics_sink,
             trust_forwarded_host: global_config.trust_forwarded_host,
             allow_private_network_access: global_config.allow_private_network_access,
+            prebuilt: OnceLock::new(),
         }
     }
 
@@ -516,6 +625,7 @@ impl CorsMiddleware {
             metrics_sink: None,
             trust_forwarded_host: false,
             allow_private_network_access: false,
+            prebuilt: OnceLock::new(),
         }
     }
 
@@ -571,6 +681,7 @@ impl CorsMiddleware {
             metrics_sink: None,
             trust_forwarded_host: false,
             allow_private_network_access: false,
+            prebuilt: OnceLock::new(),
         }
     }
 
@@ -583,11 +694,9 @@ impl CorsMiddleware {
     /// # Returns
     ///
     /// Route-specific policy if found, otherwise `Inherit` (use global config)
-    fn get_route_policy(&self, handler_name: &str) -> RouteCorsPolicy {
-        self.route_policies
-            .get(handler_name)
-            .cloned()
-            .unwrap_or(RouteCorsPolicy::Inherit)
+    fn get_route_policy(&self, handler_name: &str) -> &RouteCorsPolicy {
+        // Borrowed: cloning a `Custom` policy copied its header and method lists per request.
+        self.route_policies.get(handler_name).unwrap_or(&INHERIT)
     }
 
     /// Create a new CORS middleware with legacy configuration (backward compatibility)
@@ -628,8 +737,8 @@ impl CorsMiddleware {
     /// Uses route-specific config if available, otherwise falls back to global config.
     ///
     /// **JSF Compliance**: All configuration is pre-processed at startup.
-    /// This method only performs O(1) HashMap lookups and string comparisons.
-    /// The only allocation is for the return value (necessary for response headers).
+    /// This method only performs O(1) HashMap lookups and string comparisons and does not
+    /// allocate: the value it returns borrows the request's `Origin` (or is `"*"`).
     ///
     /// # Arguments
     ///
@@ -638,32 +747,27 @@ impl CorsMiddleware {
     ///
     /// # Returns
     ///
-    /// * `Some(origin)` - If origin is allowed (returns the origin string to use in headers)
+    /// * `Some(origin)` - If origin is allowed (the value to use in headers: the origin, or `*`)
     /// * `None` - If origin is not allowed or CORS is disabled for this route
-    fn validate_origin(&self, origin: &str, handler_name: &str) -> Option<String> {
+    fn validate_origin<'a>(&self, origin: &'a str, handler_name: &str) -> Option<&'a str> {
         // Check route-specific policy first
-        let policy = self.get_route_policy(handler_name);
-        let validation = match policy {
+        let validation = match self.get_route_policy(handler_name) {
             RouteCorsPolicy::Disabled => {
                 // CORS is disabled for this route - return None to prevent CORS headers
                 return None;
             }
-            RouteCorsPolicy::Inherit => {
-                // Use global config
-                &self.origin_validation
-            }
-            RouteCorsPolicy::Custom(ref route_config) => {
-                // Use route-specific config (use ref to avoid move)
-                &route_config.origin_validation
-            }
+            // Use global config
+            RouteCorsPolicy::Inherit => &self.origin_validation,
+            // Use route-specific config
+            RouteCorsPolicy::Custom(route_config) => &route_config.origin_validation,
         };
 
         if validation.is_allowed(origin) {
             // For wildcard, return "*", otherwise return the origin itself
             if validation.is_wildcard() {
-                Some("*".to_string())
+                Some("*")
             } else {
-                Some(origin.to_string())
+                Some(origin)
             }
         } else {
             None
@@ -700,13 +804,13 @@ impl CorsMiddleware {
 
         // Parse origin to extract scheme, hostname, and port
         // Origin format: scheme://hostname:port or scheme://hostname
-        let origin_parts: Vec<&str> = origin.split("://").collect();
-        if origin_parts.len() != 2 {
+        // Exactly one "://": anything else is not an origin (no allocation to find out).
+        let Some((origin_scheme, origin_authority)) = origin.split_once("://") else {
+            return false; // Invalid origin format
+        };
+        if origin_authority.contains("://") {
             return false; // Invalid origin format
         }
-
-        let origin_scheme = origin_parts[0];
-        let origin_authority = origin_parts[1];
 
         // Determine default port based on scheme
         let default_port = match origin_scheme {
@@ -824,7 +928,7 @@ impl CorsMiddleware {
     fn handle_preflight(&self, req: &HandlerRequest, origin: &str) -> CorsPreflightOutcome {
         // Get route-specific policy first
         let policy = self.get_route_policy(&req.handler_name);
-        let (allowed_methods, allowed_headers, allow_credentials, max_age) = match policy {
+        let (allowed_methods, allowed_headers, allow_credentials, max_age) = match *policy {
             RouteCorsPolicy::Disabled => {
                 // CORS is disabled — caller should have short-circuited; treat as non-preflight.
                 return CorsPreflightOutcome::NotPreflight;
@@ -986,6 +1090,7 @@ impl CorsMiddleware {
             metrics_sink: None,
             trust_forwarded_host: false,
             allow_private_network_access: false,
+            prebuilt: OnceLock::new(),
         }
     }
 }
@@ -1033,6 +1138,7 @@ impl Default for CorsMiddleware {
             metrics_sink: None,
             trust_forwarded_host: false,
             allow_private_network_access: false,
+            prebuilt: OnceLock::new(),
         }
     }
 }
@@ -1108,7 +1214,7 @@ impl Middleware for CorsMiddleware {
             // BUG FIX: Distinguish between "not a preflight" (None) and "invalid preflight" (Some(403))
             // Per CORS spec: Missing Access-Control-Request-Method means it's a regular OPTIONS request,
             // not a preflight. Regular OPTIONS requests should proceed to handler or return 200/204.
-            match self.handle_preflight(req, &validated_origin) {
+            match self.handle_preflight(req, validated_origin) {
                 CorsPreflightOutcome::Success(response) => Some(response),
                 CorsPreflightOutcome::NotPreflight => None, // Regular OPTIONS — handler may respond
                 CorsPreflightOutcome::Denied => {
@@ -1180,26 +1286,24 @@ impl Middleware for CorsMiddleware {
             return;
         }
 
-        // Get route-specific config if available
-        // Extract config separately to avoid borrowing from temporary
-        let (allowed_methods, allowed_headers, allow_credentials, expose_headers) =
-            if let RouteCorsPolicy::Custom(ref route_config) = policy {
-                // Use route-specific config
-                (
-                    &route_config.allowed_methods,
-                    &route_config.allowed_headers,
-                    route_config.allow_credentials,
-                    &route_config.expose_headers,
-                )
-            } else {
-                // Use global config (Inherit case)
-                (
-                    &self.allowed_methods,
-                    &self.allowed_headers,
-                    self.allow_credentials,
-                    &self.expose_headers,
-                )
-            };
+        // The route's own configuration if it has one, else the global one, each with the header
+        // values that were joined once for it.
+        let prebuilt = self.prebuilt();
+        let (allow_credentials, expose_headers, values) = match policy {
+            RouteCorsPolicy::Custom(route_config) => (
+                route_config.allow_credentials,
+                &route_config.expose_headers,
+                prebuilt
+                    .routes
+                    .get(req.handler_name.as_str())
+                    .unwrap_or(&prebuilt.global),
+            ),
+            RouteCorsPolicy::Inherit | RouteCorsPolicy::Disabled => (
+                self.allow_credentials,
+                &self.expose_headers,
+                &prebuilt.global,
+            ),
+        };
 
         // Validate origin (uses route-specific config if available)
         let validated_origin = match self.validate_origin(origin, &req.handler_name) {
@@ -1214,51 +1318,62 @@ impl Middleware for CorsMiddleware {
             }
         };
 
+        // Header values are `String`s owned by the response (`HeaderVec`), so each header set
+        // below costs one allocation for its value; names and the joined lists are shared.
+        let names = &*HEADER_NAMES;
+
         // Set CORS headers (only one origin per response - CORS spec requirement)
-        res.set_header("access-control-allow-origin", validated_origin.clone());
+        res.set_header_shared(&names.allow_origin, validated_origin.to_owned());
 
-        // Set allowed methods
-        let methods = allowed_methods
-            .iter()
-            .map(|m| m.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        res.set_header("access-control-allow-methods", methods);
-
-        // Set allowed headers
-        let headers = allowed_headers.join(", ");
-        res.set_header("access-control-allow-headers", headers);
+        // Set allowed methods and headers
+        res.set_header_shared(&names.allow_methods, values.allow_methods.clone());
+        res.set_header_shared(&names.allow_headers, values.allow_headers.clone());
 
         // Add credentials header if enabled
         if allow_credentials {
-            res.set_header("access-control-allow-credentials", "true".to_string());
+            res.set_header_shared(&names.allow_credentials, "true".to_owned());
         }
 
-        // Add exposed headers if configured; Server-Timing is always exposed while it is on
-        let already = res
+        // Add exposed headers if configured; Server-Timing is always exposed while it is on.
+        // A response that already exposes headers (a handler's or a proxied backend's value)
+        // keeps them: its names first, then the configured ones, each once.
+        match res
             .get_header("access-control-expose-headers")
-            .map(str::to_owned);
-        if let Some(exposed) = exposed_header_list(
-            already.as_deref(),
-            expose_headers,
-            crate::server::server_timing::enabled(),
-        ) {
-            res.set_header("access-control-expose-headers", exposed);
+            .map(str::to_owned)
+        {
+            None => {
+                if let Some(exposed) = &values.expose_headers {
+                    res.set_header_shared(&names.expose_headers, exposed.clone());
+                }
+            }
+            Some(already) => {
+                if let Some(exposed) = exposed_header_list(
+                    Some(&already),
+                    expose_headers,
+                    crate::server::server_timing::enabled(),
+                ) {
+                    res.set_header_shared(&names.expose_headers, exposed);
+                }
+            }
         }
         // Resource Timing exposes a cross-origin response's timing phases only with Timing-Allow-Origin
         if crate::server::server_timing::enabled() {
-            res.set_header("timing-allow-origin", validated_origin);
+            res.set_header_shared(&names.timing_allow_origin, validated_origin.to_owned());
         }
 
         if self.allow_private_network_access {
-            res.set_header("access-control-allow-private-network", "true".to_string());
+            res.set_header_shared(&names.allow_private_network, "true".to_owned());
         }
 
-        let merged = vary_merge::merge_vary_field_value(
-            res.get_header("vary"),
-            cors_vary_tokens(self.allow_private_network_access),
-        );
-        res.set_header("vary", merged);
+        // `Vary`: the prebuilt value when the response has none, else merged with what is there.
+        let vary = match res.get_header("vary") {
+            None => prebuilt.vary.clone(),
+            existing => vary_merge::merge_vary_field_value(
+                existing,
+                cors_vary_tokens(self.allow_private_network_access),
+            ),
+        };
+        res.set_header_shared(&names.vary, vary);
     }
 }
 
@@ -1331,6 +1446,255 @@ mod exposed_header_tests {
             exposed_header_list(None, &already, true).as_deref(),
             Some("Server-Timing")
         );
+    }
+}
+
+/// Story 17.2: what the `after` hook shares between requests instead of allocating, and that the
+/// shared values are the ones it used to build per request. The bytes on the wire are pinned in
+/// `tests/cors_wire_pin_tests.rs`; the allocation count in `benches/alloc_budget.toml`.
+#[cfg(test)]
+mod shared_value_tests {
+    use super::*;
+    use crate::ids::RequestId;
+    use crate::router::ParamVec;
+    use may::sync::mpsc;
+
+    const ORIGIN: &str = "https://app.example";
+
+    fn request(handler_name: &str, headers: &[(&str, &str)]) -> HandlerRequest {
+        let (reply_tx, _) = mpsc::channel();
+        HandlerRequest {
+            request_id: RequestId::new(),
+            method: Method::GET,
+            path: "/pets/{id}".to_string(),
+            handler_name: handler_name.to_string(),
+            path_params: ParamVec::new(),
+            query_params: ParamVec::new(),
+            raw_query: None,
+            headers: headers
+                .iter()
+                .map(|(k, v)| (Arc::from(*k), (*v).to_string()))
+                .collect(),
+            cookies: HeaderVec::new(),
+            body: None,
+            jwt_claims: None,
+            reply_tx,
+            queue_guard: None,
+            span: tracing::Span::none(),
+        }
+    }
+
+    fn cors() -> CorsMiddleware {
+        CorsMiddleware::new(
+            vec![ORIGIN.to_string()],
+            vec!["Content-Type".to_string(), "Authorization".to_string()],
+            vec![Method::GET, Method::POST],
+            false,
+            vec!["X-Total-Count".to_string()],
+            None,
+        )
+    }
+
+    fn after(cors: &CorsMiddleware, req: &HandlerRequest) -> HandlerResponse {
+        let mut res = HandlerResponse::new(200, HeaderVec::new(), serde_json::json!({}));
+        cors.after(req, &mut res, Duration::ZERO);
+        res
+    }
+
+    fn pairs(res: &HandlerResponse) -> Vec<(&str, &str)> {
+        res.headers
+            .iter()
+            .map(|(k, v)| (k.as_ref(), v.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn cors_17_2_positive_header_names_are_shared_between_responses() {
+        let cors = cors();
+        let req = request("get_pet", &[("origin", ORIGIN), ("host", "api.example")]);
+        let (first, second) = (after(&cors, &req), after(&cors, &req));
+        assert!(!first.headers.is_empty());
+        assert_eq!(pairs(&first), pairs(&second));
+        for ((a, _), (b, _)) in first.headers.iter().zip(second.headers.iter()) {
+            assert!(Arc::ptr_eq(a, b), "{a} was allocated again");
+        }
+    }
+
+    #[test]
+    fn cors_17_2_positive_prebuilt_values_are_what_was_joined_per_request() {
+        let cors = cors();
+        let values = &cors.prebuilt().global;
+        assert_eq!(values.allow_methods, "GET, POST");
+        assert_eq!(values.allow_headers, "Content-Type, Authorization");
+        assert_eq!(
+            values.expose_headers,
+            exposed_header_list(
+                None,
+                &cors.expose_headers,
+                crate::server::server_timing::enabled()
+            )
+        );
+        assert_eq!(cors.prebuilt().vary, "Origin");
+        let res = after(
+            &cors,
+            &request("get_pet", &[("origin", ORIGIN), ("host", "api.example")]),
+        );
+        assert_eq!(
+            res.get_header("access-control-allow-methods"),
+            Some("GET, POST")
+        );
+        assert_eq!(
+            res.get_header("access-control-allow-headers"),
+            Some("Content-Type, Authorization")
+        );
+        assert_eq!(res.get_header("access-control-allow-origin"), Some(ORIGIN));
+        assert_eq!(res.get_header("vary"), Some("Origin"));
+    }
+
+    #[test]
+    fn cors_17_2_positive_route_with_its_own_policy_uses_its_own_values() {
+        let mut route = RouteCorsConfig::default().with_origins(&[ORIGIN]);
+        route.allowed_methods = vec![Method::DELETE];
+        route.allowed_headers = vec!["X-Custom".to_string()];
+        route.expose_headers = vec!["X-Pet-Version".to_string()];
+        let mut policies = HashMap::new();
+        policies.insert("delete_pet".to_string(), RouteCorsPolicy::Custom(route));
+        let cors = CorsMiddleware::with_route_policies(cors(), policies);
+        let headers = [("origin", ORIGIN), ("host", "api.example")];
+        let own = after(&cors, &request("delete_pet", &headers));
+        assert_eq!(
+            own.get_header("access-control-allow-methods"),
+            Some("DELETE")
+        );
+        assert_eq!(
+            own.get_header("access-control-allow-headers"),
+            Some("X-Custom")
+        );
+        assert!(own
+            .get_header("access-control-expose-headers")
+            .is_some_and(|v| v.starts_with("X-Pet-Version")));
+        let inherited = after(&cors, &request("get_pet", &headers));
+        assert_eq!(
+            inherited.get_header("access-control-allow-methods"),
+            Some("GET, POST")
+        );
+        assert!(inherited
+            .get_header("access-control-expose-headers")
+            .is_some_and(|v| v.starts_with("X-Total-Count")));
+    }
+
+    #[test]
+    fn cors_17_2_positive_p3_existing_vary_merged_once() {
+        let cors = cors();
+        let req = request("get_pet", &[("origin", ORIGIN), ("host", "api.example")]);
+        let mut res = HandlerResponse::new(200, HeaderVec::new(), serde_json::json!({}));
+        res.set_header("Vary", "Accept-Encoding".to_string());
+        cors.after(&req, &mut res, Duration::ZERO);
+        assert_eq!(res.get_header("vary"), Some("Accept-Encoding, Origin"));
+        cors.after(&req, &mut res, Duration::ZERO);
+        assert_eq!(res.get_header("vary"), Some("Accept-Encoding, Origin"));
+        assert_eq!(
+            res.headers
+                .iter()
+                .filter(|(k, _)| k.eq_ignore_ascii_case("vary"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn cors_17_2_positive_p4_handler_exposed_headers_kept_and_merged() {
+        let cors = cors();
+        let req = request("get_pet", &[("origin", ORIGIN), ("host", "api.example")]);
+        let mut res = HandlerResponse::new(200, HeaderVec::new(), serde_json::json!({}));
+        res.set_header(
+            "Access-Control-Expose-Headers",
+            "X-Request-Id, x-total-count".to_string(),
+        );
+        cors.after(&req, &mut res, Duration::ZERO);
+        let exposed = res
+            .get_header("access-control-expose-headers")
+            .unwrap_or("");
+        // The handler's names first and as it wrote them; the configured name is not repeated.
+        assert!(
+            exposed.starts_with("X-Request-Id, x-total-count"),
+            "{exposed}"
+        );
+        assert_eq!(
+            exposed
+                .to_ascii_lowercase()
+                .matches("x-total-count")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn cors_17_2_negative_changing_private_network_access_rebuilds_vary() {
+        let cors = cors();
+        assert_eq!(cors.prebuilt().vary, "Origin");
+        // A value built before the setting changed must not survive it.
+        let cors = cors.with_allow_private_network_access(true);
+        assert_eq!(
+            cors.prebuilt().vary,
+            "Origin, Access-Control-Request-Private-Network"
+        );
+    }
+
+    #[test]
+    fn cors_17_2_negative_n1_disallowed_origin_adds_nothing() {
+        let cors = cors();
+        let req = request(
+            "get_pet",
+            &[("origin", "https://evil.example"), ("host", "api.example")],
+        );
+        assert_eq!(cors.before(&req).map(|r| r.status), Some(403));
+        assert!(after(&cors, &req).headers.is_empty());
+        assert_eq!(cors.validate_origin("https://APP.example", "get_pet"), None);
+        assert_eq!(cors.validate_origin(ORIGIN, "get_pet"), Some(ORIGIN));
+        assert_eq!(
+            CorsMiddleware::permissive().validate_origin("https://any.example", "get_pet"),
+            Some("*")
+        );
+    }
+
+    #[test]
+    fn cors_17_2_negative_n2_disabled_route_adds_nothing() {
+        let mut policies = HashMap::new();
+        policies.insert("get_pet".to_string(), RouteCorsPolicy::Disabled);
+        let cors = CorsMiddleware::with_route_policies(cors(), policies);
+        let req = request("get_pet", &[("origin", ORIGIN), ("host", "api.example")]);
+        assert!(cors.before(&req).is_none());
+        assert!(after(&cors, &req).headers.is_empty());
+        assert_eq!(cors.validate_origin(ORIGIN, "get_pet"), None);
+    }
+
+    #[test]
+    fn cors_17_2_negative_no_origin_same_origin_and_malformed_origin() {
+        let cors = CorsMiddleware::permissive();
+        assert!(
+            after(&cors, &request("get_pet", &[("host", "api.example")]))
+                .headers
+                .is_empty()
+        );
+        let same = request(
+            "get_pet",
+            &[("origin", "https://api.example"), ("host", "api.example")],
+        );
+        assert!(cors.is_same_origin(&same, "https://api.example"));
+        assert!(after(&cors, &same).headers.is_empty());
+        // Not `scheme://authority` exactly once, or not http(s): never the same origin.
+        for origin in [
+            "api.example",
+            "https://api.example://x",
+            "https://://api.example",
+            "ftp://api.example",
+            "://api.example",
+            "",
+        ] {
+            let req = request("get_pet", &[("origin", origin), ("host", "api.example")]);
+            assert!(!cors.is_same_origin(&req, origin), "{origin:?}");
+        }
     }
 }
 
