@@ -6,10 +6,17 @@
 ## Budget ledger (`get_pet`)
 
 Allocations per request for the three telemetry configurations; bytes, latency, throughput and RSS for telemetry off.
+Allocations and bytes are the Linux x86-64 counts CI measures (macOS: one more allocation per request under OTLP,
+and a few bytes fewer). µs per request, requests per second and peak RSS are from `scripts/perf-before-after.sh` on
+one 18-core Apple-silicon Mac. The load test is probably limited by the load generator on that machine (the three
+telemetry configurations give the same req/s) and moves with whatever else the machine is doing: 134,000 req/s on a
+quiet day, 113,000 with a mail client busy, ±5 % between rounds. So each row gives its own "before" from the same
+run where the day differs, and the req/s column can show a large regression, not a gain.
 
 | After | Allocs off | OTLP | JSON log | Bytes/req | µs/req | req/s | Peak RSS | PR |
 |-------|-----------:|-----:|---------:|----------:|-------:|------:|---------:|----|
-| baseline `f42b6ba` | 129 | 181 | 264 | 11,370 | 17.1 to measure | 17.1 to measure | 17.1 to measure | — |
+| baseline `f42b6ba` (17.1) | 129 | 181 | 264 | 11,370 | 28.9 | 134,000 | 102 MiB | [#601](https://github.com/microscaler/BRRTRouter/pull/601) |
+| 17.2 CORS | 115 | 167 | 250 | 10,647 | 28.9 (29.1 before, same run) | 112,000 (113,000 before, same run) | 103 MiB | this PR |
 
 Each story appends a row.
 
@@ -17,9 +24,9 @@ Each story appends a row.
 
 | ID | Title | Wave | Status | GitHub |
 |----|--------|------|--------|--------|
-| Epic 17 | Allocation-free request path | — | todo | [#590](https://github.com/microscaler/BRRTRouter/issues/590) |
-| 17.1 | Allocation budget gate and trustworthy measurement | 0 | todo | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
-| 17.2 | CORS response headers without per-request allocation | 1 | todo | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
+| Epic 17 | Allocation-free request path | — | in progress | [#590](https://github.com/microscaler/BRRTRouter/issues/590) |
+| 17.1 | Allocation budget gate and trustworthy measurement | 0 | done (CI job `alloc-budget` not yet in the workflow) | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
+| 17.2 | CORS response headers without per-request allocation | 1 | done: CORS 20 to 6; the target of 2 moves to 17.4 | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
 | 17.3 | No request copy for the after hooks | 1 | todo | [#593](https://github.com/microscaler/BRRTRouter/issues/593) |
 | 17.4 | Parse without owned strings per header | 2 | todo | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |
 | 17.5 | Dispatch: reuse the reply channel and the handler wrapper | 2 | todo | [#595](https://github.com/microscaler/BRRTRouter/issues/595) |

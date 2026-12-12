@@ -411,6 +411,13 @@ impl HandlerResponse {
         self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
         self.headers.push((Arc::from(name), value));
     }
+
+    /// [`Self::set_header`] for a name the caller keeps as an `Arc<str>`: the name is shared
+    /// (a reference-count increment) instead of being allocated again for this response.
+    pub(crate) fn set_header_shared(&mut self, name: &Arc<str>, value: String) {
+        self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
+        self.headers.push((Arc::clone(name), value));
+    }
 }
 
 /// Sends requests to a handler coroutine.

@@ -56,8 +56,8 @@ Work is serialised (one agent, one PR at a time); "‖" marks stories with no de
 ## Stories
 | ID | Title | Wave | Status | GitHub |
 |----|--------|------|--------|--------|
-| 17.1 | Allocation budget gate and trustworthy measurement | 0 | todo | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
-| 17.2 | CORS response headers without per-request allocation | 1 | todo | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
+| 17.1 | Allocation budget gate and trustworthy measurement | 0 | done (CI job `alloc-budget` not yet in the workflow) | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
+| 17.2 | CORS response headers without per-request allocation | 1 | done: CORS 20 to 6; the target of 2 moves to 17.4 | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
 | 17.3 | No request copy for the after hooks | 1 | todo | [#593](https://github.com/microscaler/BRRTRouter/issues/593) |
 | 17.4 | Parse without owned strings per header | 2 | todo | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |
 | 17.5 | Dispatch: reuse the reply channel and the handler wrapper | 2 | todo | [#595](https://github.com/microscaler/BRRTRouter/issues/595) |

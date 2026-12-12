@@ -16,29 +16,29 @@
 # rows on macOS, where the OTLP path makes one allocation more per request.
 
 [off]
-get_pet = 129
-list_pets_query = 157
-get_post_2_params = 131
-add_pet_json_body = 120
-secure_jwt = 134
+get_pet = 115
+list_pets_query = 143
+get_post_2_params = 117
+add_pet_json_body = 106
+secure_jwt = 120
 
 [otlp]
-get_pet = 181
-list_pets_query = 211
-get_post_2_params = 183
-add_pet_json_body = 174
-secure_jwt = 200
+get_pet = 167
+list_pets_query = 197
+get_post_2_params = 169
+add_pet_json_body = 160
+secure_jwt = 186
 
 [json_log]
-get_pet = 264
-list_pets_query = 290
-get_post_2_params = 267
-add_pet_json_body = 254
-secure_jwt = 278
+get_pet = 250
+list_pets_query = 276
+get_post_2_params = 253
+add_pet_json_body = 240
+secure_jwt = 264
 
 [macos.otlp]
-get_pet = 182
-list_pets_query = 212
-get_post_2_params = 184
-add_pet_json_body = 175
-secure_jwt = 201
+get_pet = 168
+list_pets_query = 198
+get_post_2_params = 170
+add_pet_json_body = 161
+secure_jwt = 187
