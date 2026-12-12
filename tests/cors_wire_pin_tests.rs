@@ -81,7 +81,7 @@ impl Fixture {
         let router = Arc::new(arc_swap::ArcSwap::from_pointee(Router::new(routes.clone())));
         let mut dispatcher = Dispatcher::new();
         let metrics = Arc::new(MetricsMiddleware::new());
-        dispatcher.add_middleware(metrics.clone());
+        dispatcher.add_middleware(Arc::clone(&metrics) as Arc<dyn Middleware>);
         if !handler_headers.is_empty() {
             dispatcher.add_middleware(Arc::new(HandlerSetHeaders(handler_headers)));
         }
