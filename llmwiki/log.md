@@ -546,3 +546,18 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
 - Wire bytes pinned before the change in `tests/cors_wire_pin_tests.rs`. Its fixture uses a 2 MiB coroutine stack: with
   the 256 KiB of the older HTTP fixtures a debug-build typed handler never answers on macOS.
 - [`topics/request-path-copies.md`](./topics/request-path-copies.md#invariants-do-not-regress).
+
+## [2026-12-12] perf | After hooks get only the request parts they declare (Epic 17, story 17.3)
+- `Middleware::after_request_parts()` (provided; default everything) and `AfterRequestParts`; the dispatcher copies the
+  union for the `after` hooks instead of the whole head: 16 allocations to 4 with metrics and CORS; `get_pet` 115 to
+  103 (167 to 155 OTLP, 250 to 238 JSON log); budget lowered. Zero needs a shared request head (story 17.4).
+- [`topics/request-path-copies.md`](./topics/request-path-copies.md#invariants-do-not-regress).
+
+## [2026-12-12] fix | Test fixtures on macOS: 2 MiB coroutine stack, watchdog
+- A debug build of the request path overflows a 256 KiB coroutine stack on aarch64 macOS (`0x40000` bytes or `0x8000`
+  words in the fixtures): status 0, and a hang under `cargo test`. Fixtures call `common::runtime::init()`
+  (`tests/common/mod.rs`); `test_support::TestApp` uses the same 2 MiB (`configure_runtime()`).
+- `init()` arms a watchdog: a test binary that runs longer than 300 s exits with a message
+  (`BRRTR_TEST_WATCHDOG_SECS`).
+- Not fixed, upstream: on macOS `may`'s connect returns a stream for a refused port; the `http::fetch` test no longer
+  depends on it.

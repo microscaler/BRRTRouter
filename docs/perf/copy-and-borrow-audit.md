@@ -435,6 +435,25 @@ response's header values to be shareable, which is a public type change (`Header
 story 17.4. The bytes on the wire are pinned by `tests/cors_wire_pin_tests.rs`, written against the code
 before the change.
 
+## BRRTRouter — pass 12: the request copy for the after hooks (12 Dec 2026, story 17.3)
+
+`dispatch_with_id` moved the request to the handler and kept `without_payload()` for the middleware
+`after` hooks: path, handler name, parameters, every header and cookie value, 16 allocations for
+`get_pet`, whether or not a hook read them. A middleware now says what its `after` reads
+(`Middleware::after_request_parts`, default everything) and the dispatcher copies the union. Metrics
+reads the path, CORS `Origin` and `Host`; with the handler name that is 4.
+
+| `get_pet` | before | after |
+|---|---:|---:|
+| allocations, telemetry off / OTLP / JSON log (Linux) | 115 / 167 / 250 | 103 / 155 / 238 |
+| bytes, telemetry off (Linux) | 10,647 | 10,327 |
+| µs per request, telemetry off (18-core Mac, median of five rounds) | 29.0 | 29.1 |
+
+The other scenarios lose 11 to 14. Zero needs the head shared between the handler's request and the
+hooks' view, which changes the types of `HandlerRequest`'s public fields; it goes with story 17.4.
+What the hooks see on every path out of the dispatcher (200, a `before` that answers, 500, 504, 503)
+is pinned by `tests/after_hook_request_pin_tests.rs`, written against the code before the change.
+
 ## For the PriceWhisperer pass
 
 - benzinga-analyst-ingestor startup pass clones the whole JSON response 3–4× per 50-ticker

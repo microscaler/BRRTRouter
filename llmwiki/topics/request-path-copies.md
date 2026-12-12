@@ -71,8 +71,14 @@ with requests per second, failures, p50/p99 and the pet store's peak and steady 
 ## Invariants (do not regress)
 
 - **No deep copy of the request between server and handler.** The dispatcher moves the
-  `HandlerRequest` to the handler; middleware `after` hooks get `without_payload()` — method, path,
-  handler, params, headers, cookies, **no body, no JWT claims**. Read those in `before`.
+  `HandlerRequest` to the handler; middleware `after` hooks get a copy of the head (`after_view`)
+  with **no body, no JWT claims** (read those in `before`) and only the parts the registered
+  middleware say their `after` reads: `Middleware::after_request_parts()`, default everything
+  (`without_payload()`, 16 allocations for a ten-header GET). Request id, method, handler name and span
+  are always there. A new built-in middleware must declare what its `after` reads, and no more; one
+  that reads a part it did not declare finds it empty. With metrics and CORS the copy is 4
+  allocations (path, handler name, `Origin`, `Host`). Pinned in
+  `tests/after_hook_request_pin_tests.rs` and `tests/after_hook_request_parts_tests.rs`.
 - **Typed handlers take the claims, not a copy**: `TryFrom<HandlerRequest>` does not see
   `jwt_claims`; they are on `TypedHandlerRequest::jwt_claims`.
 - **JWKS claims cache is keyed by the token.** A token determines its header; only fully verified
