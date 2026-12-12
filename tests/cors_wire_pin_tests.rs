@@ -72,7 +72,9 @@ impl Fixture {
         cors: CorsMiddleware,
         handler_headers: Vec<(&'static str, &'static str)>,
     ) -> Self {
-        std::env::set_var("BRRTR_STACK_SIZE", "0x40000");
+        // 2 MiB: the 256 KiB the other HTTP fixtures use is too small for a debug-build typed handler
+        // on macOS (the request is never answered there).
+        std::env::set_var("BRRTR_STACK_SIZE", "0x200000");
         let config = brrtrouter::runtime_config::RuntimeConfig::from_env();
         may::config().set_stack_size(config.stack_size);
         let (routes, schemes, _slug) = brrtrouter::load_spec_full("examples/openapi.yaml").unwrap();
