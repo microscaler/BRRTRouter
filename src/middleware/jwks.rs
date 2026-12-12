@@ -88,6 +88,11 @@ const JWKS_PATH_SUFFIX: &str = "/.well-known/jwks.json";
 pub struct JwksHeadersMiddleware;
 
 impl Middleware for JwksHeadersMiddleware {
+    /// `after` reads the path.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE.with_path()
+    }
+
     /// Post-processing hook: inject security and caching headers on the JWKS endpoint.
     ///
     /// # Arguments

@@ -205,6 +205,54 @@ jobs:
           path: target/nextest/junit.xml
           retention-days: 7
 
+  alloc-budget:
+    # Epic 17 (story 17.1): allocations per request on the request path are a failing test.
+    # benches/request_path.rs serves the pet store in-process and counts every allocation of
+    # every non-BFF scenario under three telemetry configurations (off, OTLP, JSON log) against
+    # benches/alloc_budget.toml. Above budget fails; more than 2 below fails too (lower the
+    # budget in the same PR). Counts are exact, so a shared runner is fine for this job.
+    runs-on: ubuntu-latest
+    env:
+      BRRTR_LOCAL: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Override Cargo config (disable zig linker)
+        if: ${{ !env.ACT }}
+        run: |
+          mkdir -p .cargo
+          cat > .cargo/config.toml <<'EOF'
+          # Cargo configuration for BRRTRouter (CI override)
+          
+          [build]
+          # Enable Mermaid diagram rendering in documentation
+          rustdocflags = ["--html-in-header", "doc/head.html"]
+          EOF
+
+      - name: Cache cargo registry
+        if: ${{ !env.ACT }}
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-v2-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-v2-
+
+      - name: Budget rules
+        run: cargo test --test alloc_budget_tests
+
+      - name: Allocations per request against the budget
+        run: cargo bench --bench request_path -- --check
+
+      - name: Allocation-site sampler agrees with itself
+        run: cargo bench --bench request_path -- --check-sampler
+
   tilt-ci:
     needs: build-and-test
     runs-on: ubuntu-latest

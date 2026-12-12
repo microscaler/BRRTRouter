@@ -70,7 +70,7 @@ impl PetStoreTestServer {
     /// Setup: Create and start the pet store test server
     fn new() -> Self {
         // Setup: Configure coroutine stack size
-        may::config().set_stack_size(0x8000);
+        common::runtime::init();
 
         // Setup: Initialize tracing
         let tracing = TestTracing::init();
@@ -191,7 +191,7 @@ impl CustomServerTestFixture {
     where
         F: Fn(HandlerRequest) + Send + Sync + Clone + 'static,
     {
-        may::config().set_stack_size(0x8000);
+        common::runtime::init();
         let tracing = TestTracing::init();
 
         let route = RouteMeta {
@@ -272,7 +272,7 @@ impl Drop for CustomServerTestFixture {
 #[allow(dead_code)]
 fn start_petstore_service() -> (TestTracing, ServerHandle, SocketAddr) {
     // Setup: Configure coroutine stack size
-    may::config().set_stack_size(0x8000);
+    common::runtime::init();
 
     let tracing = TestTracing::init();
     let (routes, schemes, _slug) = brrtrouter::load_spec_full("examples/openapi.yaml").unwrap();

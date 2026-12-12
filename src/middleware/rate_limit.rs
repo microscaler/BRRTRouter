@@ -318,6 +318,11 @@ impl RateLimitMiddleware {
 }
 
 impl Middleware for RateLimitMiddleware {
+    /// No `after` hook.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE
+    }
+
     fn before(&self, req: &HandlerRequest) -> Option<HandlerResponse> {
         if !self.config.enabled {
             return None;

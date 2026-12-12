@@ -1,7 +1,7 @@
 # Allocations per request allowed on the request path (Epic 17, story 17.1).
 #
-# Checked by `cargo bench --bench request_path -- --check` (run it before every request-path PR;
-# it is not a CI check until the `alloc-budget` job is added to the workflow): every non-BFF
+# Checked by `cargo bench --bench request_path -- --check`, which the `alloc-budget` job of
+# .github/workflows/ci.yml runs on every pull request: every non-BFF
 # scenario of benches/request_path.rs, one table per telemetry configuration:
 #
 #   off        BRRTR_BENCH_LOG=off      no subscriber
@@ -16,29 +16,29 @@
 # rows on macOS, where the OTLP path makes one allocation more per request.
 
 [off]
-get_pet = 115
-list_pets_query = 143
-get_post_2_params = 117
-add_pet_json_body = 106
-secure_jwt = 120
+get_pet = 103
+list_pets_query = 129
+get_post_2_params = 104
+add_pet_json_body = 93
+secure_jwt = 109
 
 [otlp]
-get_pet = 167
-list_pets_query = 197
-get_post_2_params = 169
-add_pet_json_body = 160
-secure_jwt = 186
+get_pet = 155
+list_pets_query = 183
+get_post_2_params = 156
+add_pet_json_body = 147
+secure_jwt = 175
 
 [json_log]
-get_pet = 250
-list_pets_query = 276
-get_post_2_params = 253
-add_pet_json_body = 240
-secure_jwt = 264
+get_pet = 238
+list_pets_query = 262
+get_post_2_params = 240
+add_pet_json_body = 227
+secure_jwt = 253
 
 [macos.otlp]
-get_pet = 168
-list_pets_query = 198
-get_post_2_params = 170
-add_pet_json_body = 161
-secure_jwt = 187
+get_pet = 156
+list_pets_query = 184
+get_post_2_params = 157
+add_pet_json_body = 148
+secure_jwt = 176

@@ -41,10 +41,24 @@ use std::time::{Duration, Instant};
 
 static MAY_INIT: Once = Once::new();
 
+/// Coroutine stack for a [`TestApp`]'s server, in bytes.
+///
+/// Larger than the 256 KiB a release service defaults to: a debug build of the request path
+/// needs more than that on aarch64 macOS, where the connection coroutine overflowed its stack and
+/// the request was never answered (status 0 in the test). Stacks are mapped lazily, so the size
+/// costs nothing that is not used.
+pub const TEST_STACK_BYTES: usize = 2 * 1024 * 1024;
+
+/// Sets `may`'s coroutine stack to [`TEST_STACK_BYTES`] for the coroutines started from here on.
+///
+/// [`TestApp`] does this once by itself. Call it in a test that has to undo another test's
+/// setting, in place of `may::config().set_stack_size(..)` with a hand-picked size.
+pub fn configure_runtime() {
+    may::config().set_stack_size(TEST_STACK_BYTES / std::mem::size_of::<usize>());
+}
+
 fn ensure_may_runtime() {
-    MAY_INIT.call_once(|| {
-        may::config().set_stack_size(0x8000);
-    });
+    MAY_INIT.call_once(configure_runtime);
 }
 
 /// Errors from constructing a [`TestApp`] or sending a request.

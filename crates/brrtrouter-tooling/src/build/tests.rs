@@ -121,10 +121,12 @@ fn test_should_use_zigbuild_false_for_linux() {
 }
 
 #[test]
-fn test_should_use_zigbuild_false_when_unset() {
+fn test_should_use_zigbuild_follows_the_host_when_unset() {
     let _guard = crate::env_lock::env_lock();
     std::env::remove_var("TARGET_OS");
-    assert!(!should_use_zigbuild());
+    // Without TARGET_OS the host decides: zigbuild on macOS (it cross-compiles to Linux),
+    // plain cargo on Linux. The test used to assert `false` on every host.
+    assert_eq!(should_use_zigbuild(), cfg!(target_os = "macos"));
 }
 
 // ── get_linker_env tests ──────────────────────────────────────────────

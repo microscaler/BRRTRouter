@@ -195,6 +195,11 @@ impl CompressionMiddleware {
 }
 
 impl Middleware for CompressionMiddleware {
+    /// `after` reads `Accept-Encoding`.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE.with_headers(&["accept-encoding"])
+    }
+
     fn after(&self, req: &HandlerRequest, res: &mut HandlerResponse, _latency: Duration) {
         if !self.config.enabled {
             return;

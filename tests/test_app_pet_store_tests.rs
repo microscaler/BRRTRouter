@@ -41,7 +41,7 @@ impl SecurityProvider for ApiKeyProvider {
 
 /// Build pet_store TestApp with API-key security matching config `test123`.
 fn pet_store_app_with_api_key() -> (TestTracing, TestApp) {
-    may::config().set_stack_size(0x8000);
+    brrtrouter::test_support::configure_runtime();
     let tracing = TestTracing::init();
     let spec = "examples/pet_store/doc/openapi.yaml";
     let (routes, schemes, _) = brrtrouter::load_spec_full(spec).unwrap();
@@ -93,7 +93,7 @@ fn p5_pet_store_list_pets_via_test_app() {
 #[test]
 fn p5_pet_store_from_spec_registers_handlers() {
     let _lock = HTTP_TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    may::config().set_stack_size(0x8000);
+    brrtrouter::test_support::configure_runtime();
     let _tracing = TestTracing::init();
     let spec = PathBuf::from("examples/pet_store/doc/openapi.yaml");
     let app = TestApp::from_spec_with_options(
