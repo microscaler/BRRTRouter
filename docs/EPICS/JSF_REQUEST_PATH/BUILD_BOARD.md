@@ -26,7 +26,7 @@ Each story appends a row.
 | ID | Title | Wave | Status | GitHub |
 |----|--------|------|--------|--------|
 | Epic 17 | Allocation-free request path | — | in progress | [#590](https://github.com/microscaler/BRRTRouter/issues/590) |
-| 17.1 | Allocation budget gate and trustworthy measurement | 0 | done (CI job `alloc-budget` not yet in the workflow) | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
+| 17.1 | Allocation budget gate and trustworthy measurement | 0 | done | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
 | 17.2 | CORS response headers without per-request allocation | 1 | done: CORS 20 to 6; the target of 2 moves to 17.4 | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
 | 17.3 | No request copy for the after hooks | 1 | done: copy 16 to 4; 0 needs a shared request head (17.4) | [#593](https://github.com/microscaler/BRRTRouter/issues/593) |
 | 17.4 | Parse without owned strings per header | 2 | todo | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |

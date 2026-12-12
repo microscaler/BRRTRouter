@@ -561,3 +561,7 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
   (`BRRTR_TEST_WATCHDOG_SECS`).
 - Not fixed, upstream: on macOS `may`'s connect returns a stream for a refused port; the `http::fetch` test no longer
   depends on it.
+
+## [2026-12-12] ci | `alloc-budget` job runs the allocation budget on every PR
+- `.github/workflows/ci.yml`: budget rules, `cargo bench --bench request_path -- --check`, `--check-sampler`. The gate of
+  story 17.1 is now a check, not a command. Making it required is a branch-protection setting.

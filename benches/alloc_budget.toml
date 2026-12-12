@@ -1,7 +1,7 @@
 # Allocations per request allowed on the request path (Epic 17, story 17.1).
 #
-# Checked by `cargo bench --bench request_path -- --check` (run it before every request-path PR;
-# it is not a CI check until the `alloc-budget` job is added to the workflow): every non-BFF
+# Checked by `cargo bench --bench request_path -- --check`, which the `alloc-budget` job of
+# .github/workflows/ci.yml runs on every pull request: every non-BFF
 # scenario of benches/request_path.rs, one table per telemetry configuration:
 #
 #   off        BRRTR_BENCH_LOG=off      no subscriber

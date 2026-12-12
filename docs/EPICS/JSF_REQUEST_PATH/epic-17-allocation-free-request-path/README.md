@@ -33,7 +33,7 @@ choosing that.
 Telemetry on top: `BRRTR_BENCH_OTEL=prod` +52; default JSON log layer +135 (access log `off` -10, `lean` span -27).
 
 ## Success criteria (epic-level)
-- [ ] The count is a failing test, not a wiki table (17.1).
+- [x] The count is a failing test, not a wiki table (17.1): `alloc-budget` in CI.
 - [ ] Telemetry-off budget at most 45 for `get_pet`; every scenario budgeted.
 - [ ] JSON log layer adds at most 40; OTLP at most 20.
 - [ ] Request-path modules are under allocation lints with reasons on every exception (17.9).
@@ -56,7 +56,7 @@ Work is serialised (one agent, one PR at a time); "‖" marks stories with no de
 ## Stories
 | ID | Title | Wave | Status | GitHub |
 |----|--------|------|--------|--------|
-| 17.1 | Allocation budget gate and trustworthy measurement | 0 | done (CI job `alloc-budget` not yet in the workflow) | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
+| 17.1 | Allocation budget gate and trustworthy measurement | 0 | done | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
 | 17.2 | CORS response headers without per-request allocation | 1 | done: CORS 20 to 6; the target of 2 moves to 17.4 | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
 | 17.3 | No request copy for the after hooks | 1 | done: copy 16 to 4; 0 needs a shared request head (17.4) | [#593](https://github.com/microscaler/BRRTRouter/issues/593) |
 | 17.4 | Parse without owned strings per header | 2 | todo | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |

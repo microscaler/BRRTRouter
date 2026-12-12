@@ -386,8 +386,8 @@ Nothing enforced the numbers above, so they drifted: `get_pet` with the JSON log
 allocations on 6 Nov and 264 at `f42b6ba`. From this pass on the counts are a budget
 (`benches/alloc_budget.toml`) checked by `cargo bench --bench request_path -- --check`: above budget
 fails, more than 2 below fails until the budget is lowered in the same PR (both on the count rounded to
-a whole allocation). The check is run by hand for now: the `alloc-budget` CI job that runs it on every
-PR is written but not yet in the workflow, so nothing fails in CI until it is.
+a whole allocation). The `alloc-budget` job of `.github/workflows/ci.yml` runs the check on every pull
+request (since #603; until then it was a command run by hand).
 
 Baseline at `1f37fed` (library unchanged since `f42b6ba`), allocations per request, Linux x86-64
 (macOS: one more per request under OTLP):

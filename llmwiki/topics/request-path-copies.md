@@ -38,11 +38,10 @@ per configuration, without the caller's `BRRTR_*`, `OTEL_*` and `RUST_LOG`) and 
   fraction, 129.24 for `get_pet`, so 129.4 passes a budget of 129 and 129.5 does not)
 - the file names a scenario the bench does not have, or the bench has one the file does not.
 
-Run it before every request-path PR, with `tests/alloc_budget_tests.rs` (the rules, without
-measuring) and `--check-sampler`. **It is not enforced in CI yet:** the `alloc-budget` job that runs
-the three on every PR is written but not in `.github/workflows/ci.yml` (adding it needs a push with
-the `workflow` token scope); until it is, an allocation regression fails only where someone runs the
-command. The top-level tables are Linux x86-64; `[macos.<config>]` replaces
+CI job `alloc-budget` (`.github/workflows/ci.yml`) runs it on every pull request, with
+`tests/alloc_budget_tests.rs` (the rules, without measuring) and `--check-sampler`; run the same
+three locally before pushing a request-path change. The job fails the PR's checks; whether it is a
+*required* check is a branch-protection setting. The top-level tables are Linux x86-64; `[macos.<config>]` replaces
 single rows on macOS (the OTLP path allocates once more per request there).
 
 Two things that are easy to get wrong:
