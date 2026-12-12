@@ -84,6 +84,13 @@ with requests per second, failures, p50/p99 and the pet store's peak and steady 
 - **Generated handlers build parameter schemas once** (`static LazyLock<Value>` per parameter).
 - **DEBUG-only values are computed inside the `debug!`** (tracing evaluates fields only when the
   callsite is enabled), never in a `let` before it.
+- **The CORS hooks allocate only the values they hand to the response.** Header names are `Arc<str>`
+  made once (`HEADER_NAMES`), the joined method/header/exposed lists and `Vary` are built once per
+  policy on first use (`CorsMiddleware::prebuilt`), `validate_origin` and the route policy are
+  borrowed. What is left is one `String` per header value (six for a cross-origin GET), because
+  `HeaderVec` owns its values; do not add a `format!`, a `join` or a `collect` back into `before` or
+  `after`. A response that already has `Vary` or `Access-Control-Expose-Headers` is still merged per
+  response. Wire bytes are pinned in `tests/cors_wire_pin_tests.rs`.
 - **Reply channel is boxed** (`Sender<Box<HandlerResponse>>`): `may_queue` blocks are 64 slots.
 - `Sanitizer::should_redact` folds the name once into a stack buffer and compares pre-folded
   patterns (tested against the plain per-pattern scan); it runs for every request and response header.

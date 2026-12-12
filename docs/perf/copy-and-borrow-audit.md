@@ -416,6 +416,25 @@ allocations advanced (only n = 1 was trustworthy), and counts of `secure_jwt` wi
 the request rate because the JWT decision log drops events past 10,000 a second. Details and the
 before/after script: [`llmwiki/topics/request-path-copies.md`](../../llmwiki/topics/request-path-copies.md#the-allocation-budget).
 
+## BRRTRouter — pass 11: CORS hooks (12 Dec 2026, story 17.2)
+
+The CORS middleware made 20 of `get_pet`'s 129 allocations: a name per header set (`Arc::from` in
+`set_header`), the method and header lists joined per request, the exposed-header list rebuilt, `Vary`
+merged through a `Vec<String>` and a `HashSet`, an owned origin from `validate_origin` in both hooks,
+and a `Vec` in the same-origin check. Names are now shared, the lists are built once per policy, and
+the rest borrows: 6 remain, the six header values the response owns as `String`s.
+
+| `get_pet` | before | after |
+|---|---:|---:|
+| allocations, telemetry off / OTLP / JSON log (Linux) | 129 / 181 / 264 | 115 / 167 / 250 |
+| bytes, telemetry off (Linux) | 11,370 | 10,647 |
+| µs per request, telemetry off (18-core Mac) | 28.9 | 28.9 |
+
+Every scenario and configuration loses the same 14. Reaching the story's target of 2 needs the
+response's header values to be shareable, which is a public type change (`HeaderVec`); it is carried to
+story 17.4. The bytes on the wire are pinned by `tests/cors_wire_pin_tests.rs`, written against the code
+before the change.
+
 ## For the PriceWhisperer pass
 
 - benzinga-analyst-ingestor startup pass clones the whole JSON response 3–4× per 50-ticker

@@ -42,6 +42,6 @@ Before anything is removed, make the count a test. Today the numbers live in a w
 | N3 | Unknown scenario in budget file | test fails |
 
 ## Acceptance criteria
-- [ ] Delivery complete; tests above present and named per the standard.
-- [ ] Budget file created at the measured counts (this story sets the baseline; there is nothing to lower yet); PR body carries all six before/after measures; ledger row added.
-- [ ] `llmwiki` page and `log.md` updated.
+- [x] Delivery complete; tests above present and named per the standard. Except: the CI job `alloc-budget` is written but not in `.github/workflows/ci.yml` (the push needs a token with the `workflow` scope), so the check is a command until it is.
+- [x] Budget file created at the measured counts (this story sets the baseline; there is nothing to lower yet); PR body carries all six before/after measures; ledger row added.
+- [x] `llmwiki` page and `log.md` updated.

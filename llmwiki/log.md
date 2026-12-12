@@ -537,3 +537,12 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
   lowers `secure_jwt`'s count at high request rates.
 - [`topics/request-path-copies.md`](./topics/request-path-copies.md#the-allocation-budget),
   [`topics/access-log-and-span-toggles.md`](./topics/access-log-and-span-toggles.md#cost-benchesrequest_pathrs-per-request).
+
+## [2026-12-12] perf | CORS hooks stop allocating names and lists (Epic 17, story 17.2)
+- `CorsMiddleware`: shared header names, per-policy values built once (`prebuilt`), borrowed origin and route policy;
+  `get_pet` 129 to 115 allocations (181 to 167 OTLP, 264 to 250 JSON log); budget lowered in the same PR.
+- 6 allocations remain in CORS (one `String` per header value): the target of 2 needs a shareable response header
+  value and moves to story 17.4.
+- Wire bytes pinned before the change in `tests/cors_wire_pin_tests.rs`. Its fixture uses a 2 MiB coroutine stack: with
+  the 256 KiB of the older HTTP fixtures a debug-build typed handler never answers on macOS.
+- [`topics/request-path-copies.md`](./topics/request-path-copies.md#invariants-do-not-regress).
