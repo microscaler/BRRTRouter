@@ -19,7 +19,15 @@ pub enum AfterHeaders {
 /// hooks. The copy holds only what the registered middleware say they read: a part nobody asked
 /// for is left empty instead of being copied on every request. The request id, the method, the
 /// handler name and the span are always there (they cost nothing or the dispatcher needs them
-/// itself); the body and the JWT claims never are (they go to the handler).
+/// itself); the body and the JWT claims are not (they go to the handler).
+///
+/// One copy serves every hook, and it holds the union of what the registered middleware ask
+/// for. A middleware may therefore find a part it did not declare, because another one did;
+/// it must not rely on that. Only what it declares itself is guaranteed.
+///
+/// When a `before` hook answers the request, nothing is handed to a handler and no copy is
+/// made: the `after` hooks are given the request itself, whole, body and claims included,
+/// whatever was declared.
 ///
 /// A middleware that does not say ([`Middleware::after_request_parts`] not overridden) gets
 /// [`AfterRequestParts::ALL`], which is what every `after` hook saw before this type existed.
@@ -170,8 +178,10 @@ pub trait Middleware: Send + Sync {
     /// * `_res` - The handler's response (mutable - can be modified)
     /// * `_latency` - Time taken to process the request
     ///
-    /// `_req` is the request's head without the body and the JWT claims (the handler has
-    /// those), and with the parts [`Self::after_request_parts`] asks for.
+    /// When a handler ran, `_req` is a copy of the request's head: without the body and the
+    /// JWT claims (the handler has those), with the parts [`Self::after_request_parts`] asks
+    /// for, and possibly with parts another middleware asked for. When a `before` hook
+    /// answered instead, `_req` is the request itself, body and claims included.
     fn after(&self, _req: &HandlerRequest, _res: &mut HandlerResponse, _latency: Duration) {}
 
     /// Which parts of the request this middleware's [`after`](Self::after) reads.
@@ -181,8 +191,9 @@ pub trait Middleware: Send + Sync {
     /// what the registered middleware ask for between them, and a middleware whose `after`
     /// reads nothing from the request costs no copy at all.
     ///
-    /// Return the same value every time, and never less than `after` reads: a part that was
-    /// not asked for is empty in `after` (an empty path, no headers), not an error.
+    /// Return the same value every time, and never less than `after` reads: a part that no
+    /// registered middleware asked for is empty in `after` (an empty path, no headers), not an
+    /// error. Whether another middleware asks for it is not something to rely on.
     fn after_request_parts(&self) -> AfterRequestParts {
         AfterRequestParts::ALL
     }

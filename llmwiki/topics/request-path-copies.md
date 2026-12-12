@@ -75,8 +75,12 @@ with requests per second, failures, p50/p99 and the pet store's peak and steady 
   with **no body, no JWT claims** (read those in `before`) and only the parts the registered
   middleware say their `after` reads: `Middleware::after_request_parts()`, default everything
   (`without_payload()`, 16 allocations for a ten-header GET). Request id, method, handler name and span
-  are always there. A new built-in middleware must declare what its `after` reads, and no more; one
-  that reads a part it did not declare finds it empty. With metrics and CORS the copy is 4
+  are always there. The copy is one, shared by every hook, and holds the union of the declarations:
+  a part is empty only when no registered middleware asked for it, so a middleware can see a part
+  another one declared and must not rely on it. A new built-in middleware must declare what its
+  `after` reads, and no more. The exception to "no body, no claims": when a `before` hook answers,
+  no handler runs, no copy is made, and `after` gets the request itself, whole. With metrics and CORS
+  the copy is 4
   allocations (path, handler name, `Origin`, `Host`). Pinned in
   `tests/after_hook_request_pin_tests.rs` and `tests/after_hook_request_parts_tests.rs`.
 - **Typed handlers take the claims, not a copy**: `TryFrom<HandlerRequest>` does not see
