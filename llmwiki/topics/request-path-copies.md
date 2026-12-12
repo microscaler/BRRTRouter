@@ -5,9 +5,10 @@
   (`dispatch_with_id`, `HandlerRequest::without_payload`, `HandlerRequest::reply`),
   `src/security/jwks_bearer/validation.rs` (`cached_claims`), `src/validator_cache.rs`
   (`get_or_compile_for_route`), `src/sanitize.rs` (`headers_for_log`), `templates/handler.rs.txt`,
-  `benches/request_path.rs`
+  `benches/request_path.rs`, `benches/support/alloc_budget.rs`, `benches/alloc_budget.toml`,
+  `tests/alloc_budget_tests.rs`, `scripts/perf-before-after.sh`
 - **Log / numbers**: [`docs/perf/copy-and-borrow-audit.md`](../../docs/perf/copy-and-borrow-audit.md)
-- **Last updated**: 2026-11-04
+- **Last updated**: 2026-12-11
 
 ## Measuring
 
@@ -23,6 +24,49 @@ event is split per core type and inferno keeps only one) on a frame-pointer buil
 
 Release images carry no stacks for Cloud Profiler (thread names only); use `-debug` images or this
 bench to rank functions.
+
+## The allocation budget
+
+`benches/alloc_budget.toml` holds the allocations per request allowed for every non-BFF scenario under
+three telemetry configurations: `off` (`BRRTR_BENCH_LOG=off`), `otlp` (`BRRTR_BENCH_OTEL=prod`) and
+`json_log` (the default). `cargo bench --bench request_path -- --check` measures them (a child process
+per configuration, without the caller's `BRRTR_*`, `OTEL_*` and `RUST_LOG`) and fails when
+
+- a count is above its budget;
+- a count is more than 2 below its budget: lower the number in the same PR, so it only goes down;
+  (both compare the measured count rounded to a whole allocation: counts carry an amortised
+  fraction, 129.24 for `get_pet`, so 129.4 passes a budget of 129 and 129.5 does not)
+- the file names a scenario the bench does not have, or the bench has one the file does not.
+
+Run it before every request-path PR, with `tests/alloc_budget_tests.rs` (the rules, without
+measuring) and `--check-sampler`. **It is not enforced in CI yet:** the `alloc-budget` job that runs
+the three on every PR is written but not in `.github/workflows/ci.yml` (adding it needs a push with
+the `workflow` token scope); until it is, an allocation regression fails only where someone runs the
+command. The top-level tables are Linux x86-64; `[macos.<config>]` replaces
+single rows on macOS (the OTLP path allocates once more per request there).
+
+Two things that are easy to get wrong:
+
+- **Keep counting runs short.** The JWT decision log is limited to 10,000 INFO events a second
+  (`InfoLogLevelRateLimiter`); past that, events are dropped and a dropped event allocates less, so
+  `secure_jwt` under `otlp`/`json_log` reads lower the faster the machine (201 down to 189 under OTLP
+  at n = 5,000 on an 18-core Mac). The check uses n = 1,000 (7,000 requests per scenario).
+- **Sampled sites.** `BRRTR_BENCH_SITES=<every>` used to sample on the same counter its own
+  allocations advanced, so a period above 1 looked at a few positions of each request only. The
+  sampler's allocations are now neither counted nor sampled and the distance between samples varies,
+  so a period no longer biases the shares. They are still estimates: their error falls with the
+  number of samples (requests x allocations / period), so raise `BRRTR_BENCH_N` with the period.
+  At about 50,000 samples periods 37 and 43 agree with 1 within 0.3 points; a handful of samples
+  says nothing. `--by-stage` groups the samples (parse, route, security,
+  validation, dispatch, handler, middleware, telemetry, write; what a release build inlined into
+  `AppService::serve` is "service (unattributed)"). Inlining differs by platform, so compare by-stage
+  tables from one machine only.
+
+`scripts/perf-before-after.sh <base-ref>` exports the base and the working tree to a work directory
+(no worktree; outside any ancestor `.cargo/config.toml` `[patch]`), builds both with the working
+tree's bench and load generator, and prints the before/after tables a request-path PR carries:
+allocations and bytes per scenario, by stage, µs per request interleaved, and the Goose load test
+with requests per second, failures, p50/p99 and the pet store's peak and steady RSS.
 
 ## Invariants (do not regress)
 

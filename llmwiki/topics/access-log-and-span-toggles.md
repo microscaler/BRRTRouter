@@ -1,6 +1,6 @@
 # Access log and request span toggles
 
-**Status:** verified (code + tests + bench, 2026-11-06)
+**Status:** verified (code + tests + bench, 2026-11-06; costs re-measured 2026-12-11)
 **Source docs:** [`docs/PRD_OBSERVABILITY_AND_TRACING.md`](../../docs/PRD_OBSERVABILITY_AND_TRACING.md) (the request span
 and its events), [`docs/ADRS/006-validation-modes-proxy-passthrough-trusted-hop.md`](../../docs/ADRS/006-validation-modes-proxy-passthrough-trusted-hop.md)
 (the `full|sample:<rate>|off` grammar this reuses)
@@ -42,24 +42,30 @@ service with a high request rate can trade that record for throughput; the defau
 
 ## Cost (`benches/request_path.rs`, per request)
 
-Measured 2026-11-06 with the bench's default subscriber (the `fmt` layer at INFO; no OpenTelemetry exporter), 20,000
-requests per scenario, one connection. Allocations and bytes are exact; µs are wall time on a shared build host, so
-read them as roughly ±10%.
+Measured 2026-12-11 at `1f37fed` with the bench's default subscriber (the `fmt` layer at INFO; no OpenTelemetry
+exporter), 5,000 requests x 5 rounds per scenario, one connection, on an 18-core Apple-silicon Mac with nothing else
+building. Allocations and bytes are exact (and the same on Linux x86-64 for this configuration); µs are wall time,
+read them as roughly ±3%.
 
 | `BRRTR_ACCESS_LOG` / `BRRTR_REQUEST_SPAN` | `get_pet` allocs | bytes | µs | `bff_proxy_20k` allocs | µs |
 |---|---:|---:|---:|---:|---:|
-| `full` / `full` (default) | 254 | 24,712 | 38.2 | 2,530 | 236 |
-| `sample:0.1` / `full` | 245 | 23,876 | 32.7 | 2,523 | 224 |
-| `off` / `full` | 244 | 23,783 | 32.8 | 2,522 | 221 |
-| `full` / `lean` | 213 | 19,454 | 33.2 | 2,500 | 222 |
-| `off` / `lean` | 203 | 18,525 | 27.0 | 2,492 | 214 |
+| `full` / `full` (default) | 264 | 25,084 | 44.6 | 2,544 | 163 |
+| `sample:0.1` / `full` | 255 | 24,136 | 37.7 | 2,537 | 158 |
+| `off` / `full` | 254 | 24,031 | 37.3 | 2,536 | 158 |
+| `full` / `lean` | 237 | 21,188 | 41.3 | 2,526 | 163 |
+| `off` / `lean` | 227 | 20,135 | 34.0 | 2,518 | 157 |
 
-- The access log costs about 10 allocations, 0.9 KB and 5.5 µs per request; `sample:0.1` recovers nearly all of it.
-- The span's dropped fields cost about 40 allocations and 5 KB per request under the `fmt` layer, which formats every
-  span field into a string it keeps on the span. With a different subscriber stack the saving differs; it was not
-  measured with an OTLP exporter.
-- Together, `off` / `lean` is 20% fewer allocations and about 29% less server time on a simple route. On a proxied
+- The access log costs 10 allocations, 1.1 KB and about 7 µs per request; `sample:0.1` recovers nearly all of it.
+- The span's dropped fields cost 27 allocations and 3.9 KB per request under the `fmt` layer, which formats every
+  span field into a string it keeps on the span (40 allocations when first measured on 6 Nov; the span has changed
+  since). With a different subscriber stack the saving differs; it was not measured with an OTLP exporter.
+- Together, `off` / `lean` is 14% fewer allocations and about 24% less server time on a simple route. On a proxied
   20 KB call the same absolute saving is a few percent: the body dominates.
+- The default row is now a check, not this table: `benches/alloc_budget.toml` holds the count for every
+  non-BFF scenario under telemetry off, OTLP and the JSON log layer, and the budget check compares it
+  (`cargo bench --bench request_path -- --check`). The first measurement of this table (6 Nov) read 254 for the
+  default; it had drifted to 264 by `f42b6ba` without anyone choosing that. See
+  [`request-path-copies.md`](./request-path-copies.md#the-allocation-budget).
 - The other scenarios (`list_pets_query`, `get_post_2_params`, `add_pet_json_body`, `secure_jwt`) move by the same
   amounts.
 
