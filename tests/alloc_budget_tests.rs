@@ -2,7 +2,7 @@
 //!
 //! `cargo bench --bench request_path -- --check` measures every non-BFF scenario under the three
 //! telemetry configurations and applies `alloc_budget::check` to `benches/alloc_budget.toml`
-//! (run by hand until the `alloc-budget` CI job exists). Measuring needs the bench profile and a process per configuration,
+//! (CI job `alloc-budget`, on every pull request). Measuring needs the bench profile and a process per configuration,
 //! so it is not repeated here; these tests pin what the gate does with a measurement:
 //!
 //! - positive: a budget equal to the count passes; the scenario with a body is budgeted in

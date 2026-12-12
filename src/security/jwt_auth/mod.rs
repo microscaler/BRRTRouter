@@ -460,6 +460,11 @@ impl JwtAuthMiddleware {
 /// - **Never fail open**: No unauthenticated request reaches the handler
 /// - **Tenant validation**: Runs on ALL routes before any handler logic
 impl crate::middleware::Middleware for JwtAuthMiddleware {
+    /// `after` reads nothing from the request.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE
+    }
+
     /// Pre-processing hook: intercept request, validate JWT, evaluate policy.
     ///
     /// # Flow

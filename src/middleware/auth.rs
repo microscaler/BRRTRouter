@@ -48,6 +48,11 @@ impl AuthMiddleware {
 ///
 /// For production: Use `BearerJwtProvider`, `JwksBearerProvider`, or `RemoteApiKeyProvider`
 impl Middleware for AuthMiddleware {
+    /// `after` does nothing.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE
+    }
+
     /// Check authorization before handler execution
     ///
     /// Returns 401 if the Authorization header is missing or doesn't match the token.

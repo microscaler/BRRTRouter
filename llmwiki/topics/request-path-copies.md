@@ -38,11 +38,10 @@ per configuration, without the caller's `BRRTR_*`, `OTEL_*` and `RUST_LOG`) and 
   fraction, 129.24 for `get_pet`, so 129.4 passes a budget of 129 and 129.5 does not)
 - the file names a scenario the bench does not have, or the bench has one the file does not.
 
-Run it before every request-path PR, with `tests/alloc_budget_tests.rs` (the rules, without
-measuring) and `--check-sampler`. **It is not enforced in CI yet:** the `alloc-budget` job that runs
-the three on every PR is written but not in `.github/workflows/ci.yml` (adding it needs a push with
-the `workflow` token scope); until it is, an allocation regression fails only where someone runs the
-command. The top-level tables are Linux x86-64; `[macos.<config>]` replaces
+CI job `alloc-budget` (`.github/workflows/ci.yml`) runs it on every pull request, with
+`tests/alloc_budget_tests.rs` (the rules, without measuring) and `--check-sampler`; run the same
+three locally before pushing a request-path change. The job fails the PR's checks; whether it is a
+*required* check is a branch-protection setting. The top-level tables are Linux x86-64; `[macos.<config>]` replaces
 single rows on macOS (the OTLP path allocates once more per request there).
 
 Two things that are easy to get wrong:
@@ -71,8 +70,18 @@ with requests per second, failures, p50/p99 and the pet store's peak and steady 
 ## Invariants (do not regress)
 
 - **No deep copy of the request between server and handler.** The dispatcher moves the
-  `HandlerRequest` to the handler; middleware `after` hooks get `without_payload()` — method, path,
-  handler, params, headers, cookies, **no body, no JWT claims**. Read those in `before`.
+  `HandlerRequest` to the handler; middleware `after` hooks get a copy of the head (`after_view`)
+  with **no body, no JWT claims** (read those in `before`) and only the parts the registered
+  middleware say their `after` reads: `Middleware::after_request_parts()`, default everything
+  (`without_payload()`, 16 allocations for a ten-header GET). Request id, method, handler name and span
+  are always there. The copy is one, shared by every hook, and holds the union of the declarations:
+  a part is empty only when no registered middleware asked for it, so a middleware can see a part
+  another one declared and must not rely on it. A new built-in middleware must declare what its
+  `after` reads, and no more. The exception to "no body, no claims": when a `before` hook answers,
+  no handler runs, no copy is made, and `after` gets the request itself, whole. With metrics and CORS
+  the copy is 4
+  allocations (path, handler name, `Origin`, `Host`). Pinned in
+  `tests/after_hook_request_pin_tests.rs` and `tests/after_hook_request_parts_tests.rs`.
 - **Typed handlers take the claims, not a copy**: `TryFrom<HandlerRequest>` does not see
   `jwt_claims`; they are on `TypedHandlerRequest::jwt_claims`.
 - **JWKS claims cache is keyed by the token.** A token determines its header; only fully verified

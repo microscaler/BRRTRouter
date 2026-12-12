@@ -52,6 +52,11 @@ pub struct TracingMiddleware;
 ///     .init();
 /// ```
 impl Middleware for TracingMiddleware {
+    /// `after` logs method, path, handler, status and latency.
+    fn after_request_parts(&self) -> crate::middleware::AfterRequestParts {
+        crate::middleware::AfterRequestParts::NONE.with_path()
+    }
+
     /// Create a span and log request start
     ///
     /// Captures method, path, and handler name for distributed tracing.

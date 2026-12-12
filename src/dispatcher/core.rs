@@ -199,10 +199,10 @@ impl HandlerRequest {
 
     /// A copy of this request without its body and JWT claims (and without the queue guard).
     ///
-    /// The dispatcher moves the request itself to the handler and keeps this copy for the
-    /// middleware `after` hooks, which see the request's method, path, handler name, parameters,
-    /// headers and cookies, but not the body or claims: those are moved to the handler, not
-    /// deep-copied on every request (`Value` clones allocate per node).
+    /// The whole head: method, path, handler name, parameters, headers and cookies, but not the
+    /// body or claims, which are moved to the handler, not deep-copied (`Value` clones allocate
+    /// per node). The dispatcher gives the middleware `after` hooks this much only when one of
+    /// them has not said what it reads; otherwise a copy of just those parts.
     #[must_use]
     pub fn without_payload(&self) -> HandlerRequest {
         HandlerRequest {
@@ -215,6 +215,67 @@ impl HandlerRequest {
             raw_query: self.raw_query.clone(),
             headers: self.headers.clone(),
             cookies: self.cookies.clone(),
+            body: None,
+            jwt_claims: None,
+            reply_tx: self.reply_tx.clone(),
+            queue_guard: None,
+            span: self.span.clone(),
+        }
+    }
+
+    /// The copy of this request the middleware `after` hooks are given: its head without the body
+    /// and the JWT claims, holding only the parts those middleware say their `after` reads
+    /// ([`Middleware::after_request_parts`]). Request id, method, handler name and span are
+    /// always there; a part nobody asked for is empty and costs no allocation.
+    ///
+    /// With a middleware that does not say what it reads (the default is everything) this is
+    /// [`Self::without_payload`].
+    pub(crate) fn after_view(&self, middlewares: &[Arc<dyn Middleware>]) -> HandlerRequest {
+        use crate::middleware::AfterHeaders;
+        // Inline for the usual handful of middleware: asking them allocates nothing.
+        let parts: SmallVec<[crate::middleware::AfterRequestParts; 8]> = middlewares
+            .iter()
+            .map(|mw| mw.after_request_parts())
+            .collect();
+        let headers = if parts.iter().any(|p| p.headers == AfterHeaders::All) {
+            self.headers.clone()
+        } else if parts.iter().all(|p| p.headers == AfterHeaders::None) {
+            HeaderVec::new()
+        } else {
+            self.headers
+                .iter()
+                .filter(|(name, _)| parts.iter().any(|p| p.wants_header(name)))
+                .cloned()
+                .collect()
+        };
+        let query = parts.iter().any(|p| p.query);
+        HandlerRequest {
+            request_id: self.request_id,
+            method: self.method.clone(),
+            path: if parts.iter().any(|p| p.path) {
+                self.path.clone()
+            } else {
+                String::new()
+            },
+            // The dispatcher's own logs and lookups use it after the hand-off.
+            handler_name: self.handler_name.clone(),
+            path_params: if parts.iter().any(|p| p.path_params) {
+                self.path_params.clone()
+            } else {
+                ParamVec::new()
+            },
+            query_params: if query {
+                self.query_params.clone()
+            } else {
+                ParamVec::new()
+            },
+            raw_query: if query { self.raw_query.clone() } else { None },
+            headers,
+            cookies: if parts.iter().any(|p| p.cookies) {
+                self.cookies.clone()
+            } else {
+                HeaderVec::new()
+            },
             body: None,
             jwt_claims: None,
             reply_tx: self.reply_tx.clone(),
@@ -1225,9 +1286,9 @@ impl Dispatcher {
             let start = Instant::now();
 
             // The handler takes the request by value: its body and claims are moved, not
-            // deep-copied. `request` keeps a copy without them for the `after` hooks and the
-            // logs below (see `HandlerRequest::without_payload`).
-            let view = request.without_payload();
+            // deep-copied. `request` keeps a copy of the head for the `after` hooks and the logs
+            // below, holding only what those hooks say they read (see `HandlerRequest::after_view`).
+            let view = request.after_view(&self.middlewares);
             let mut to_handler = std::mem::replace(&mut request, view);
 
             // Check if this handler has a worker pool with backpressure
