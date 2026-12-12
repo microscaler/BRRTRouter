@@ -48,17 +48,74 @@ pub mod temp_files {
     }
 }
 
+/// The coroutine runtime for tests that start a server in the test process.
+#[allow(dead_code)]
+pub mod runtime {
+    use std::sync::Once;
+    use std::time::Duration;
+
+    /// Coroutine stack for servers under test, in bytes.
+    ///
+    /// Not the 256 KiB a release service defaults to: a debug build of the request path
+    /// (`AppService::serve` through validation into a typed handler) needs more than that on
+    /// aarch64 macOS, where the connection coroutine overflowed its stack and the request was
+    /// never answered. Stacks are mapped lazily, so the size costs nothing that is not used.
+    /// `brrtrouter::test_support` uses the same size for `TestApp`.
+    pub const TEST_STACK_BYTES: usize = 2 * 1024 * 1024;
+
+    /// How long a test binary may run before [`init`]'s watchdog ends it
+    /// (`BRRTR_TEST_WATCHDOG_SECS` overrides; `0` turns it off).
+    pub const WATCHDOG_SECS: u64 = 300;
+
+    static WATCHDOG: Once = Once::new();
+
+    /// Sets the stack size for the coroutines started from here on (`BRRTR_STACK_SIZE` and
+    /// `may`'s own setting, which the fixtures read), and arms the watchdog once per process.
+    ///
+    /// Call it at the top of every fixture that starts a server, in place of setting a stack
+    /// size by hand.
+    pub fn init() {
+        std::env::set_var("BRRTR_STACK_SIZE", TEST_STACK_BYTES.to_string());
+        may::config().set_stack_size(TEST_STACK_BYTES / std::mem::size_of::<usize>());
+        WATCHDOG.call_once(watchdog);
+    }
+
+    /// A server coroutine that dies (a stack overflow, a deadlock) leaves its request
+    /// unanswered, and stopping that server then waits for ever: under `cargo test` one such
+    /// test used to hang the whole run. The watchdog ends the process instead, with a message,
+    /// so the run fails and moves on. (nextest has its own per-test timeout; this covers the
+    /// plain test harness, where every test of a binary shares one process.)
+    fn watchdog() {
+        let secs = std::env::var("BRRTR_TEST_WATCHDOG_SECS")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(WATCHDOG_SECS);
+        if secs == 0 {
+            return;
+        }
+        let spawned = std::thread::Builder::new()
+            .name("test-watchdog".into())
+            .spawn(move || {
+                std::thread::sleep(Duration::from_secs(secs));
+                eprintln!(
+                    "test watchdog: this test binary has run for {secs} s; a server under test \
+                     is stuck (a request was never answered, or a server did not stop). \
+                     Exiting with failure instead of hanging the run. \
+                     Set BRRTR_TEST_WATCHDOG_SECS to change the limit."
+                );
+                std::process::exit(124);
+            });
+        if let Err(e) = spawned {
+            eprintln!("test watchdog not started: {e}");
+        }
+    }
+}
+
 #[allow(dead_code)]
 pub mod test_server {
-    use std::sync::Once;
-
-    /// Ensures May coroutines are configured only once
-    static MAY_INIT: Once = Once::new();
-
+    /// Configures the coroutine runtime for a server under test (see [`super::runtime::init`]).
     pub fn setup_may_runtime() {
-        MAY_INIT.call_once(|| {
-            may::config().set_stack_size(0x8000);
-        });
+        super::runtime::init();
     }
 }
 

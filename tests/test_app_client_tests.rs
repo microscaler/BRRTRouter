@@ -65,7 +65,7 @@ fn with_app(
     let _lock = HTTP_TEST_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    may::config().set_stack_size(0x8000);
+    brrtrouter::test_support::configure_runtime();
     let _tracing = TestTracing::init();
     let router = Arc::new(ArcSwap::from_pointee(Router::new(routes)));
     let mut dispatcher = Dispatcher::new();
