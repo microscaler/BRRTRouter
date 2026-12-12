@@ -191,6 +191,9 @@ fn dispatcher(handler: &str, body_len: usize) -> Dispatcher {
     dispatcher
 }
 
+/// Fills in what a declaration adds to [`always`].
+type Fill = Box<dyn Fn(&mut Seen)>;
+
 /// What is always in the copy, whatever was declared.
 fn always(handler: &str) -> Seen {
     Seen {
@@ -202,7 +205,7 @@ fn always(handler: &str) -> Seen {
 
 #[test]
 fn after_parts_positive_a_middleware_sees_exactly_the_parts_it_declares() {
-    let cases: [(AfterRequestParts, Box<dyn Fn(&mut Seen)>); 6] = [
+    let cases: [(AfterRequestParts, Fill); 6] = [
         (AfterRequestParts::NONE, Box::new(|_| {})),
         (
             AfterRequestParts::NONE.with_path(),

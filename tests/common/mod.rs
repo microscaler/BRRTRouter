@@ -51,6 +51,7 @@ pub mod temp_files {
 /// The coroutine runtime for tests that start a server in the test process.
 #[allow(dead_code)]
 pub mod runtime {
+    use std::io::Write;
     use std::sync::Once;
     use std::time::Duration;
 
@@ -97,7 +98,10 @@ pub mod runtime {
             .name("test-watchdog".into())
             .spawn(move || {
                 std::thread::sleep(Duration::from_secs(secs));
-                eprintln!(
+                // Written to the descriptor, not with `eprintln!`: the test harness captures
+                // that, and the capture is lost when the process exits here.
+                let _ = writeln!(
+                    std::io::stderr().lock(),
                     "test watchdog: this test binary has run for {secs} s; a server under test \
                      is stuck (a request was never answered, or a server did not stop). \
                      Exiting with failure instead of hanging the run. \

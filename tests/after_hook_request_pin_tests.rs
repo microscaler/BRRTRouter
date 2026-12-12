@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, unsafe_code)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, unsafe_code)]
 
 //! Story 17.3: what the middleware `after` hooks see of the request, and when they run, pinned
 //! before the dispatcher stopped copying the whole request head for them.
