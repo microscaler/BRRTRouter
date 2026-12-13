@@ -851,6 +851,7 @@ pub mod runtime_watchdog;
 pub mod sanitize;
 pub mod security;
 pub mod server;
+pub mod shared_str;
 pub mod spec;
 pub mod sse;
 pub mod stack_probe;
@@ -866,6 +867,7 @@ pub mod validator_cache;
 pub mod worker_pool;
 
 pub use security::{BearerJwtProvider, OAuth2Provider, SecurityProvider, SecurityRequest};
+pub use shared_str::SharedStr;
 pub use spec::{
     load_spec, load_spec_from_spec, load_spec_full, ParameterLocation, ParameterMeta,
     ParameterStyle, RouteMeta, SecurityRequirement, SecurityScheme,

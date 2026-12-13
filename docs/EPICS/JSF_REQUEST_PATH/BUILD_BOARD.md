@@ -18,6 +18,7 @@ run where the day differs, and the req/s column can show a large regression, not
 | baseline `f42b6ba` (17.1) | 129 | 181 | 264 | 11,370 | 28.9 | 134,000 | 102 MiB | [#601](https://github.com/microscaler/BRRTRouter/pull/601) |
 | 17.2 CORS | 115 | 167 | 250 | 10,647 | 28.9 (29.1 before, same run) | 112,000 (113,000 before, same run) | 103 MiB | [#602](https://github.com/microscaler/BRRTRouter/pull/602) |
 | 17.3 after-hook copy | 103 | 155 | 238 | 10,327 | 29.1 (29.0 before, same run) | 130,500 (128,400 before, same run) | 103 MiB | [#603](https://github.com/microscaler/BRRTRouter/pull/603) |
+| 17.4.1 pins, `SharedStr`, migration surface (no change intended) | 103 | 155 | 238 | 10,327 | 27.7 (27.3 before, same run) | 123,900 (122,600 before, same run) | 103 MiB | [#613](https://github.com/microscaler/BRRTRouter/pull/613) |
 
 Each story appends a row.
 
@@ -34,7 +35,12 @@ latency; it is on hold, see [#605](https://github.com/microscaler/BRRTRouter/iss
 | 17.1 | Allocation budget gate and trustworthy measurement | 0 | done | [#591](https://github.com/microscaler/BRRTRouter/issues/591) |
 | 17.2 | CORS response headers without per-request allocation | 1 | done: CORS 20 to 6; the target of 2 moves to 17.4 | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
 | 17.3 | No request copy for the after hooks | 1 | done: copy 16 to 4; 0 needs a shared request head (17.4) | [#593](https://github.com/microscaler/BRRTRouter/issues/593) |
-| 17.4 | Parse without owned strings per header | 2 | todo | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |
+| 17.4 | Parse without owned strings per header (parent of 17.4.1 to 17.4.5) | 2 | in progress | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |
+| 17.4.1 | Parse pin tests, `SharedStr` and the migration surface | 2 | in review | [#608](https://github.com/microscaler/BRRTRouter/issues/608) |
+| 17.4.2 | Shared values in `HeaderVec` and `ParamVec` (the one breaking change) | 2 | todo, gated on 17.4.1 | [#609](https://github.com/microscaler/BRRTRouter/issues/609) |
+| 17.4.3 | Parse into one request-head buffer | 2 | todo | [#610](https://github.com/microscaler/BRRTRouter/issues/610) |
+| 17.4.4 | Response header values shared (CORS, `Server-Timing`) | 2 | todo | [#611](https://github.com/microscaler/BRRTRouter/issues/611) |
+| 17.4.5 | The after hooks share the request head | 2 | todo | [#612](https://github.com/microscaler/BRRTRouter/issues/612) |
 | 17.5 | Dispatch: reuse the reply channel and the handler wrapper | 2 | todo | [#595](https://github.com/microscaler/BRRTRouter/issues/595) |
 | 17.6 | Trace context, redaction, request id and Server-Timing on the stack | 2 | todo | [#596](https://github.com/microscaler/BRRTRouter/issues/596) |
 | 17.7 | Typed response straight to bytes when it is not being checked | 3 | todo | [#597](https://github.com/microscaler/BRRTRouter/issues/597) |

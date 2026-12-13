@@ -124,6 +124,166 @@ pub struct HandlerRequest {
     pub span: tracing::Span,
 }
 
+/// Builds a [`HandlerRequest`] without a struct literal ([`HandlerRequest::builder`]).
+///
+/// A literal names every field and its type, so it stops compiling whenever the request gains a
+/// field or a field changes type (story 17.4.2 changes the header, cookie and parameter value
+/// types). A test that builds its requests here keeps compiling: the builder takes names and
+/// values as `&str`, and fills what it is not told (a fresh request id, no body, no claims, no
+/// span, no queue guard).
+///
+/// ```
+/// use brrtrouter::dispatcher::{HandlerRequest, HandlerResponse};
+/// use http::Method;
+/// use serde_json::json;
+///
+/// let (req, replies) = HandlerRequest::builder(Method::POST, "/pets/{id}")
+///     .handler_name("update_pet")
+///     .path_param("id", "42")
+///     .query_param("dry_run", "true")
+///     .header("Authorization", "Bearer token")
+///     .cookie("session", "abc")
+///     .body(json!({"name": "Rex"}))
+///     .build_with_reply();
+/// assert_eq!(req.get_path_param("id"), Some("42"));
+/// assert_eq!(req.get_header("authorization"), Some("Bearer token"));
+/// assert_eq!(req.get_cookie("session"), Some("abc"));
+///
+/// // what a handler does with it
+/// req.reply(HandlerResponse::json(200, json!({"ok": true})));
+/// assert_eq!(replies.recv().unwrap().status, 200);
+/// ```
+#[derive(Debug)]
+#[must_use = "call build() or build_with_reply()"]
+pub struct HandlerRequestBuilder {
+    request_id: Option<RequestId>,
+    method: Method,
+    path: String,
+    handler_name: String,
+    path_params: ParamVec,
+    query_params: ParamVec,
+    raw_query: Option<String>,
+    headers: HeaderVec,
+    cookies: HeaderVec,
+    body: Option<Value>,
+    jwt_claims: Option<Value>,
+    span: tracing::Span,
+}
+
+impl HandlerRequestBuilder {
+    /// A request for `method` on `path` (the route's path pattern, as the dispatcher sets it),
+    /// with nothing else.
+    pub fn new(method: Method, path: impl Into<String>) -> Self {
+        Self {
+            request_id: None,
+            method,
+            path: path.into(),
+            handler_name: String::new(),
+            path_params: ParamVec::new(),
+            query_params: ParamVec::new(),
+            raw_query: None,
+            headers: HeaderVec::new(),
+            cookies: HeaderVec::new(),
+            body: None,
+            jwt_claims: None,
+            span: tracing::Span::none(),
+        }
+    }
+
+    /// The request id (a fresh one otherwise).
+    pub fn request_id(mut self, id: RequestId) -> Self {
+        self.request_id = Some(id);
+        self
+    }
+
+    /// The handler the request is for (the operation id).
+    pub fn handler_name(mut self, name: impl Into<String>) -> Self {
+        self.handler_name = name.into();
+        self
+    }
+
+    /// Adds a path parameter.
+    pub fn path_param(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.path_params.push((Arc::from(name), value.into()));
+        self
+    }
+
+    /// Adds a query parameter (decoded, as a handler sees it). A name given twice is there twice.
+    pub fn query_param(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.query_params.push((Arc::from(name), value.into()));
+        self
+    }
+
+    /// The query as it was on the wire, without the `?` (what the proxy forwards).
+    pub fn raw_query(mut self, raw: impl Into<String>) -> Self {
+        self.raw_query = Some(raw.into());
+        self
+    }
+
+    /// Adds a header. The name is lower-cased, as the server stores names.
+    pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.headers
+            .push((Arc::from(name.to_ascii_lowercase()), value.into()));
+        self
+    }
+
+    /// Adds a cookie. (It does not add a `cookie` header: add that with [`Self::header`] if the
+    /// code under test reads the header itself.)
+    pub fn cookie(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.cookies.push((Arc::from(name), value.into()));
+        self
+    }
+
+    /// The parsed body.
+    pub fn body(mut self, body: Value) -> Self {
+        self.body = Some(body);
+        self
+    }
+
+    /// The decoded JWT claims, as the security stage leaves them.
+    pub fn jwt_claims(mut self, claims: Value) -> Self {
+        self.jwt_claims = Some(claims);
+        self
+    }
+
+    /// The request span.
+    pub fn span(mut self, span: tracing::Span) -> Self {
+        self.span = span;
+        self
+    }
+
+    /// The request, and the receiving end of its reply channel: what [`HandlerRequest::reply`]
+    /// sends arrives there.
+    #[must_use]
+    pub fn build_with_reply(self) -> (HandlerRequest, mpsc::Receiver<Box<HandlerResponse>>) {
+        let (reply_tx, replies) = mpsc::channel();
+        let request = HandlerRequest {
+            request_id: self.request_id.unwrap_or_default(),
+            method: self.method,
+            path: self.path,
+            handler_name: self.handler_name,
+            path_params: self.path_params,
+            query_params: self.query_params,
+            raw_query: self.raw_query,
+            headers: self.headers,
+            cookies: self.cookies,
+            body: self.body,
+            jwt_claims: self.jwt_claims,
+            reply_tx,
+            queue_guard: None,
+            span: self.span,
+        };
+        (request, replies)
+    }
+
+    /// The request alone, for code that only reads it (a middleware hook, a security check). A
+    /// reply sent to it goes nowhere.
+    #[must_use]
+    pub fn build(self) -> HandlerRequest {
+        self.build_with_reply().0
+    }
+}
+
 /// Carried by a queued request: decreases the handler's queue-depth counter when the request is done
 /// and it drops, and notes when the request was queued (`brrtrouter_request_queue_seconds`).
 #[derive(Debug)]
@@ -195,6 +355,13 @@ impl HandlerRequest {
     /// ```
     pub fn reply(&self, response: HandlerResponse) {
         let _ = self.reply_tx.send(Box::new(response));
+    }
+
+    /// A request built field by field, for tests and for code that calls a handler or a middleware
+    /// directly: see [`HandlerRequestBuilder`].
+    #[must_use]
+    pub fn builder(method: Method, path: impl Into<String>) -> HandlerRequestBuilder {
+        HandlerRequestBuilder::new(method, path)
     }
 
     /// A copy of this request without its body and JWT claims (and without the queue guard).
@@ -423,6 +590,29 @@ impl HandlerResponse {
             body,
             sse: None,
         }
+    }
+
+    /// This response with one more header, replacing a header of the same name
+    /// ([`Self::set_header`], chained).
+    ///
+    /// The way to build a response's headers without naming the type that holds them: story
+    /// 17.4.2 changes the value type of [`HeaderVec`], and code that pushes `(name, String)`
+    /// pairs onto one has to change with it; code that uses this does not.
+    ///
+    /// ```
+    /// use brrtrouter::dispatcher::HandlerResponse;
+    /// use serde_json::json;
+    ///
+    /// let res = HandlerResponse::json(429, json!({"error": "slow down"}))
+    ///     .with_header("Retry-After", 30.to_string())
+    ///     .with_header("Cache-Control", "no-store");
+    /// assert_eq!(res.get_header("retry-after"), Some("30"));
+    /// assert_eq!(res.get_header("cache-control"), Some("no-store"));
+    /// ```
+    #[must_use]
+    pub fn with_header(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.set_header(name, value.into());
+        self
     }
 
     /// Live SSE response (Epic 13.7) — frames flushed as produced.

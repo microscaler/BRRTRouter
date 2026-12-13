@@ -82,6 +82,76 @@ impl ParsedRequest {
     }
 }
 
+/// The per-request vectors that hold their first entries inline (story 17.4):
+/// `brrtrouter_request_vec_spill_total{vec}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestVec {
+    /// `HandlerRequest::headers` (16 inline).
+    Headers,
+    /// `HandlerRequest::cookies` (16 inline).
+    Cookies,
+    /// `HandlerRequest::query_params` (8 inline).
+    Query,
+    /// `HandlerRequest::path_params` (8 inline).
+    PathParams,
+}
+
+impl RequestVec {
+    /// Every vector, in the order the metric lists them.
+    pub const ALL: [Self; 4] = [Self::Headers, Self::Cookies, Self::Query, Self::PathParams];
+
+    /// The `vec` label.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Headers => "headers",
+            Self::Cookies => "cookies",
+            Self::Query => "query",
+            Self::PathParams => "path_params",
+        }
+    }
+}
+
+static REQUEST_VEC_SPILLS: [std::sync::atomic::AtomicU64; 4] = [
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+];
+
+/// Counts a request whose `vec` did not fit inline and went to the heap (one allocation, and a
+/// larger one each time it grows). Free when it did fit.
+#[inline]
+pub(crate) fn note_request_vec(vec: RequestVec, spilled: bool) {
+    if spilled {
+        REQUEST_VEC_SPILLS[vec as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// How many requests had more entries in `vec` than it holds inline, since the process started.
+#[must_use]
+pub fn request_vec_spill_total(vec: RequestVec) -> u64 {
+    REQUEST_VEC_SPILLS[vec as usize].load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// `brrtrouter_request_vec_spill_total{vec}` in Prometheus text.
+pub fn render_prometheus(out: &mut String) {
+    use std::fmt::Write as _;
+    let _ = writeln!(
+        out,
+        "# HELP brrtrouter_request_vec_spill_total Requests with more headers, cookies, query or path parameters than are held inline (16, 16, 8, 8): each such vector costs a heap allocation"
+    );
+    let _ = writeln!(out, "# TYPE brrtrouter_request_vec_spill_total counter");
+    for vec in RequestVec::ALL {
+        let _ = writeln!(
+            out,
+            "brrtrouter_request_vec_spill_total{{vec=\"{}\"}} {}",
+            vec.label(),
+            request_vec_spill_total(vec)
+        );
+    }
+}
+
 /// Extract cookies from headers, returning a stack-allocated SmallVec
 pub fn parse_cookies(headers: &HeaderVec) -> HeaderVec {
     // Find cookie header using linear search (efficient for small collections)
@@ -406,6 +476,7 @@ pub fn parse_request<'buf, 'header, 'stream>(
         })
         .collect();
 
+    note_request_vec(RequestVec::Headers, headers.spilled());
     let header_count = headers.len();
     // Field values below are computed only when DEBUG is enabled for the callsite.
     debug!(
@@ -417,6 +488,7 @@ pub fn parse_request<'buf, 'header, 'stream>(
 
     // R7: Cookies extracted
     let cookies = parse_cookies(&headers);
+    note_request_vec(RequestVec::Cookies, cookies.spilled());
     debug!(
         cookie_count = cookies.len(),
         cookie_names = ?cookies.iter().map(|(k, _)| k).collect::<Vec<&Arc<str>>>(),
@@ -425,6 +497,7 @@ pub fn parse_request<'buf, 'header, 'stream>(
 
     // R4: Query params parsed
     let query_params = parse_query_params(&request_target);
+    note_request_vec(RequestVec::Query, query_params.spilled());
     debug!(
         param_count = query_params.len(),
         query_params = ?query_params,

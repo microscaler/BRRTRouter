@@ -579,3 +579,18 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
   on `BRRTR_STACK_SIZE`; handler stacks at the 16 KiB floor and 256 KiB fallback; `Builder::id`; `is_done`; `mpsc`
   and `recv_timeout`) and says which steps move with the upgrade.
 - Allocation budget, bytes and latency: unchanged against main (measured, [#589](https://github.com/microscaler/BRRTRouter/pull/589)).
+
+## [2026-12-13] plan | Story 17.4 split into 17.4.1 to 17.4.5; 17.4.1 lands the pins and `SharedStr`
+- Design (approved): `HeaderVec` and `ParamVec` keep their shape; the values become `SharedStr`, a range of a shared
+  buffer. One breaking PR (17.4.2, types only), then parse into one head buffer (17.4.3), shared response values
+  (17.4.4), the after hooks sharing the head (17.4.5). Ladder in
+  [`story-17.4-parse-owned-strings.md`](../docs/EPICS/JSF_REQUEST_PATH/epic-17-allocation-free-request-path/story-17.4-parse-owned-strings.md);
+  sub-issues #608 to #612 of #594.
+- 17.4.1 ([#613](https://github.com/microscaler/BRRTRouter/pull/613)), not breaking: `brrtrouter::SharedStr`
+  (24 bytes, the size of a `String`); `HandlerRequest::builder`, `HandlerResponse::with_header`,
+  `SecurityRequest::new`; `brrtrouter_request_vec_spill_total{vec}`; `tests/parse_wire_pin_tests.rs` pins what a
+  handler is given of the request head. Budget unchanged (103 / 155 / 238).
+- Gate for 17.4.2, measured on a prototype of the whole story (not merged): `get_pet` 103 to 77, bytes per request
+  down (10,319 to 10,161), throughput and latency within noise, peak RSS 6 to 8 % lower. The head must be assembled
+  in a buffer kept between requests and copied once; assembling it in a fresh `String` first raises the bytes.
+- [`topics/request-path-copies.md`](./topics/request-path-copies.md#story-174-shared-values).
