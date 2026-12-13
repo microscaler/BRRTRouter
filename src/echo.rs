@@ -4,16 +4,16 @@ use crate::dispatcher::{HandlerRequest, HandlerResponse};
 // This handler is useful for testing and debugging purposes.
 #[allow(dead_code)]
 pub fn echo_handler(req: HandlerRequest) {
-    // Convert Arc<str> params to String for JSON serialization
-    let params: Vec<(String, String)> = req
+    // Borrowed from the request until `json!` copies them into the response body.
+    let params: Vec<(&str, &str)> = req
         .path_params
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.as_ref(), v.as_str()))
         .collect();
-    let query: Vec<(String, String)> = req
+    let query: Vec<(&str, &str)> = req
         .query_params
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.as_ref(), v.as_str()))
         .collect();
 
     let response = HandlerResponse::json(

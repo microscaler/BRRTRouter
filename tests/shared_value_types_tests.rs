@@ -68,21 +68,31 @@ fn route_meta(handler: &str, path: &str) -> RouteMeta {
 #[test]
 fn shared_values_positive_p1_entries_are_no_bigger_than_the_strings_they_replace() {
     use std::mem::size_of;
-    assert_eq!(size_of::<SharedStr>(), size_of::<String>());
-    assert_eq!(
-        size_of::<(Arc<str>, SharedStr)>(),
-        size_of::<(Arc<str>, String)>()
-    );
-    assert_eq!(size_of::<(Arc<str>, SharedStr)>(), 40);
-    assert_eq!(
-        size_of::<HeaderVec>(),
-        size_of::<SmallVec<[(Arc<str>, String); 16]>>()
-    );
-    assert_eq!(
-        size_of::<ParamVec>(),
-        size_of::<SmallVec<[(Arc<str>, String); 8]>>()
-    );
-    assert_eq!(size_of::<Option<SharedStr>>(), size_of::<Option<String>>());
+    // On every target: a buffer (pointer and length) and two 32-bit offsets, and nothing for
+    // the `Option`.
+    assert_eq!(size_of::<SharedStr>(), size_of::<Arc<str>>() + 8);
+    assert_eq!(size_of::<Option<SharedStr>>(), size_of::<SharedStr>());
+    // On a 64-bit target that is the size of the `String` it replaces, so the vectors, and
+    // the request that holds four of them, did not grow. (With 32-bit pointers a `String` is
+    // 12 bytes and a `SharedStr` 16.)
+    #[cfg(target_pointer_width = "64")]
+    {
+        assert_eq!(size_of::<SharedStr>(), size_of::<String>());
+        assert_eq!(size_of::<(Arc<str>, SharedStr)>(), 40);
+        assert_eq!(
+            size_of::<(Arc<str>, SharedStr)>(),
+            size_of::<(Arc<str>, String)>()
+        );
+        assert_eq!(
+            size_of::<HeaderVec>(),
+            size_of::<SmallVec<[(Arc<str>, String); 16]>>()
+        );
+        assert_eq!(
+            size_of::<ParamVec>(),
+            size_of::<SmallVec<[(Arc<str>, String); 8]>>()
+        );
+        assert_eq!(size_of::<Option<SharedStr>>(), size_of::<Option<String>>());
+    }
 }
 
 #[test]
@@ -91,6 +101,10 @@ fn shared_values_positive_p2_path_and_handler_name_are_the_routes_own_buffers() 
     let seen: Arc<Mutex<Option<HandlerRequest>>> = Arc::new(Mutex::new(None));
     let seen_in_handler = Arc::clone(&seen);
     let mut dispatcher = Dispatcher::new();
+    // SAFETY: `register_handler` spawns the handler's coroutine, which needs the `may` runtime
+    // configured first: `may::config()` above does that. Its other requirement is one reply for
+    // every request: the handler ends in `req.reply(..)` on its only path, and the lock it takes
+    // is released before that.
     unsafe {
         dispatcher.register_handler("get_item", move |req: HandlerRequest| {
             *seen_in_handler.lock().unwrap() = Some(req.without_payload());
