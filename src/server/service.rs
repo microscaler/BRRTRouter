@@ -900,6 +900,7 @@ pub fn metrics_endpoint(
     // op_duration_seconds: every timed operation in the process (crate::timing and the service's own).
     microscaler_timing::render_prometheus(&mut body);
     crate::net::render_prometheus(&mut body);
+    super::request::render_prometheus(&mut body);
     // The Cloud Profiler agent's archive copies (microscaler-observability, PROFILER_ARCHIVE_BUCKET).
     let (archived, archive_failed) = microscaler_observability::profiler_archive_counts();
     render_profiler_archive(&mut body, archived, archive_failed);
@@ -1745,6 +1746,10 @@ impl AppService {
             }
         }
         if let Some(mut route_match) = route_opt {
+            super::request::note_request_vec(
+                super::request::RequestVec::PathParams,
+                route_match.path_params.spilled(),
+            );
             // Moved, not cloned: from here on the route match owns the query parameters.
             route_match.query_params = std::mem::take(&mut query_params);
             let query_params = &route_match.query_params;

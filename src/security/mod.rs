@@ -351,6 +351,28 @@ pub struct SecurityRequest<'a> {
 }
 
 impl<'a> SecurityRequest<'a> {
+    /// The view a [`SecurityProvider`] is given, over a request's headers, query parameters and
+    /// cookies. For tests and callers that run a provider themselves, in place of a struct
+    /// literal (which names the field types; story 17.4.2 changes the value types).
+    ///
+    /// ```
+    /// use brrtrouter::dispatcher::HeaderVec;
+    /// use brrtrouter::router::ParamVec;
+    /// use brrtrouter::SecurityRequest;
+    ///
+    /// let (headers, query, cookies) = (HeaderVec::new(), ParamVec::new(), HeaderVec::new());
+    /// let req = SecurityRequest::new(&headers, &query, &cookies);
+    /// assert_eq!(req.get_header("authorization"), None);
+    /// ```
+    #[must_use]
+    pub fn new(headers: &'a HeaderVec, query: &'a ParamVec, cookies: &'a HeaderVec) -> Self {
+        Self {
+            headers,
+            query,
+            cookies,
+        }
+    }
+
     /// Get a header by name (case-insensitive)
     #[inline]
     pub fn get_header(&self, name: &str) -> Option<&str> {
