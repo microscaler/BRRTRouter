@@ -16,6 +16,26 @@
 - `HeaderVec`/`ParamVec` keep their inline capacity (16 and 8); spilling is counted (`brrtrouter_request_vec_spill_total`).
 - Target: at most 2 allocations for parse on a request with no body (3 when a value needs decoding).
 
+## Design (approved 13 Dec 2026)
+The fields keep their shape; the values become shared. `HeaderVec` and `ParamVec` stay `SmallVec`s of pairs, and the value type becomes [`SharedStr`](../../../../src/shared_str.rs): a range of a shared buffer that derefs to `str`, clones without allocating and is the size of a `String`. Per request, every value is a range of one buffer; a response value that is the same for every request is one buffer shared by every response; the `after` hooks' view of the request is reference-count increments.
+
+Not chosen: private fields behind an `Arc<RequestHead>` with accessors only. It saves the per-value reference counts but breaks every direct field read and every struct literal in every consumer, where this design breaks one pattern (building a pair from a `String`). A prototype of the chosen design took `get_pet` from 103 to 79 with telemetry off (155 to 131 OTLP, 238 to 214 JSON log), with the generated pet store and the bench building untouched and no `unsafe`.
+
+## Sub-stories
+Delivered as serial pull requests off `main`, one at a time, each merged before the next starts, each leaving `main` releasable and measured on its own.
+
+| ID | Title | Breaking | `get_pet` after (off / OTLP / JSON log) | Issue |
+|----|-------|----------|------------------------------------------|-------|
+| [17.4.1](story-17.4.1-pin-tests-and-migration-surface.md) | Parse pin tests, `SharedStr` and the migration surface | no | 103 / 155 / 238 (unchanged) | [#608](https://github.com/microscaler/BRRTRouter/issues/608) |
+| [17.4.2](story-17.4.2-shared-value-types.md) | Shared values in `HeaderVec` and `ParamVec` | **yes, the only one** | must not rise | [#609](https://github.com/microscaler/BRRTRouter/issues/609) |
+| [17.4.3](story-17.4.3-parse-one-head-buffer.md) | Parse into one request-head buffer | no | parse 21 to 2: about 84 / 136 / 219 | [#610](https://github.com/microscaler/BRRTRouter/issues/610) |
+| [17.4.4](story-17.4.4-response-values-shared.md) | Response header values shared | no | CORS 6 to at most 2: about 78 / 130 / 213 | [#611](https://github.com/microscaler/BRRTRouter/issues/611) |
+| [17.4.5](story-17.4.5-after-hooks-share-the-head.md) | The after hooks share the request head | no | copy 4 to 0 and the typed wrapper's two strings: about 70 / 122 / 205 | [#612](https://github.com/microscaler/BRRTRouter/issues/612) |
+
+The figures after 17.4.2 are projections from the prototype (79 measured with parse at 10 of its 21; the rest of parse is by reading the code); each sub-story replaces its row with what it measures.
+
+Why this order: the pins and the migration surface come first, so consumers can move before anything changes. The break comes second because every gain needs the types, but it carries no behaviour change, which keeps it small and reviewable; it starts only if 17.4.1's gate is met. The three after it are internal and each lowers the budget. Consumers change code for 17.4.2 only.
+
 ## Non-functional requirements
 | ID | Requirement |
 |----|-------------|
@@ -39,6 +59,7 @@
 | N3 | Non-UTF-8 header value | same behaviour as before, no panic |
 
 ## Acceptance criteria
+Met through the sub-stories above; this story closes with 17.4.5.
 - [ ] Delivery complete; tests above present and named per the standard.
 - [ ] Budget lowered; PR body carries all six before/after measures; ledger row added.
 - [ ] `llmwiki` page and `log.md` updated.
