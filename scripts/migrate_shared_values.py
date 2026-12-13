@@ -20,9 +20,12 @@ What it rewrites, in every `.rs` file under the directories (not under `target/`
 2. In a `TypedHandlerRequest { .. }` literal:
      path_params: HashMap::new(),                ->  path_params: Default::default(),
      query_params: HashMap::from([..]),          ->  query_params: HashMap::from([..]).into(),
-3. A header, cookie or parameter pair that is pushed, or written in a statement that names
-   `HeaderVec`, `ParamVec` or `smallvec![` (`--all-pairs`: every `(Arc::from(..), value)` tuple,
-   for a list whose type is only inferred; a tuple that is something else may then stop compiling):
+3. A header, cookie or parameter pair: one pushed onto a request's or response's `headers`,
+   `cookies`, `path_params` or `query_params`, or onto a name the file declares as a `HeaderVec`
+   or `ParamVec`; or one written in a statement that names `HeaderVec`, `ParamVec` or
+   `smallvec![`. (`--all-pairs`: every `(Arc::from(..), value)` tuple and every pushed
+   `("name".into(), value)`, for a list whose type is only inferred; a tuple that is something
+   else may then stop compiling.)
      headers.push((Arc::from("x"), "v".to_string()));  ->  headers.push((Arc::from("x"), "v".into()));
      smallvec![(Arc::from("x"), format!("{v}"))]       ->  smallvec![(Arc::from("x"), format!("{v}").into())]
      .map(|(k, v)| (Arc::from(*k), v.to_string()))     ->  .map(|(k, v)| (Arc::from(*k), v.to_string().into()))
@@ -149,8 +152,7 @@ def non_code_spans(src: str) -> list[tuple[int, int]]:
             nl = src.find("\n", i)
             i = len(src) if nl < 0 else nl
         elif src.startswith("/*", i):
-            end = src.find("*/", i + 2)
-            i = len(src) if end < 0 else end + 2
+            i = skip_block_comment(src, i)
         elif c == '"' or (c in "rb" and re.match(r'b?r?#*"', src[i:]) and not src[i - 1 : i].isalnum()):
             j = i + 1 if c == "b" else i
             i = skip_string(src, j)
@@ -161,6 +163,23 @@ def non_code_spans(src: str) -> list[tuple[int, int]]:
             continue
         spans.append((start, i))
     return spans
+
+
+def skip_block_comment(src: str, i: int) -> int:
+    """Index just past the block comment that starts at `i`; Rust's block comments nest."""
+    depth = 0
+    while i < len(src):
+        if src.startswith("/*", i):
+            depth += 1
+            i += 2
+        elif src.startswith("*/", i):
+            depth -= 1
+            i += 2
+            if depth == 0:
+                return i
+        else:
+            i += 1
+    return len(src)
 
 
 def in_spans(spans: list[tuple[int, int]], pos: int) -> bool:
@@ -182,13 +201,46 @@ def statement(src: str, pos: int) -> str:
 
 
 PAIR_CONTEXT = re.compile(r"\b(?:HeaderVec|ParamVec)\b|\bsmallvec!\s*\[")
+VALUE_LIST_FIELDS = ("headers", "cookies", "path_params", "query_params")
+PUSH_RECEIVER = re.compile(
+    r"([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*\.push\(\s*$"
+)
+
+
+DECLARED = re.compile(
+    r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:&\s*(?:mut\s+)?)?[\w:]*\b(?:HeaderVec|ParamVec)\b"
+    r"|\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:[\w:]*\b(?:HeaderVec|ParamVec)\b|(?:smallvec::)?smallvec!)"
+)
+_declared_for: tuple[str, set[str]] = ("", set())
+
+
+def declared_value_lists(src: str) -> set[str]:
+    """The names `src` declares or binds as a `HeaderVec`, a `ParamVec` or a `smallvec![..]`."""
+    global _declared_for
+    if _declared_for[0] is not src:  # one file at a time: remember the last one
+        _declared_for = (src, {m.group(1) or m.group(2) for m in DECLARED.finditer(src)})
+    return _declared_for[1]
+
+
+def is_value_list(src: str, receiver: str) -> bool:
+    """Whether `receiver` (what a pair is pushed onto) is a header or parameter list, as far as
+    the file tells: a request's or response's field, or a name the file declares or binds as a
+    `HeaderVec` or `ParamVec` (or a `smallvec![..]`)."""
+    name = re.split(r"\s*\.\s*", receiver)[-1]
+    if "." in receiver and name in VALUE_LIST_FIELDS:
+        return True
+    return name in declared_value_lists(src)
 
 
 def is_value_list_pair(src: str, m: re.Match) -> bool:
     """Whether the pair at `m` goes into a header or parameter list, as far as the text tells:
-    it is pushed, or its statement names `HeaderVec`, `ParamVec` or `smallvec![`."""
-    if re.search(r"\.push\(\s*$", src[: m.start()]) or m.group(0).startswith(".push"):
-        return True
+    it is pushed onto one (`is_value_list`), or its statement names `HeaderVec`, `ParamVec` or
+    `smallvec![`."""
+    text = m.group(0)
+    push_end = m.start() + (text.index(".push(") + len(".push(") if ".push(" in text else 0)
+    pushed = PUSH_RECEIVER.search(src[max(0, push_end - 300) : push_end])
+    if pushed:
+        return is_value_list(src, pushed.group(1))
     return bool(PAIR_CONTEXT.search(statement(src, m.start())))
 
 
@@ -318,6 +370,8 @@ def rust_files(roots: list[Path]):
 SELF_TEST = (
     """
 fn f() -> TypedHandlerRequest<Req> {
+    let mut headers = HeaderVec::new();
+    let mut other = Vec::new();
     let a = TypedHandlerRequest {
         method: Method::GET,
         path: "/pets/{id}".to_string(),
@@ -357,12 +411,18 @@ fn f() -> TypedHandlerRequest<Req> {
     let not_a_header = (Arc::from("k"), "v".to_string());
     let text = "HandlerRequest { path: \\"/pets\\".to_string() }";
     // headers.push((Arc::from("x"), "v".to_string()));
+    other.push((Arc::from("k"), "v".to_string()));
+    other.push(("k".into(), "v".to_string()));
+    resp.headers.push((Arc::from("x-d"), "v".to_string()));
+    /* outer /* inner */ headers.push((Arc::from("x"), "v".to_string())); */
     a
 }
 impl TryFrom<HandlerRequest> for Req {}
 """,
     """
 fn f() -> TypedHandlerRequest<Req> {
+    let mut headers = HeaderVec::new();
+    let mut other = Vec::new();
     let a = TypedHandlerRequest {
         method: Method::GET,
         path: "/pets/{id}".into(),
@@ -402,6 +462,10 @@ fn f() -> TypedHandlerRequest<Req> {
     let not_a_header = (Arc::from("k"), "v".to_string());
     let text = "HandlerRequest { path: \\"/pets\\".to_string() }";
     // headers.push((Arc::from("x"), "v".to_string()));
+    other.push((Arc::from("k"), "v".to_string()));
+    other.push(("k".into(), "v".to_string()));
+    resp.headers.push((Arc::from("x-d"), "v".into()));
+    /* outer /* inner */ headers.push((Arc::from("x"), "v".to_string())); */
     a
 }
 impl TryFrom<HandlerRequest> for Req {}
@@ -429,8 +493,8 @@ def main() -> int:
     parser.add_argument(
         "--all-pairs",
         action="store_true",
-        help="rewrite every (Arc::from(..), value) tuple, not only those pushed or in a "
-        "statement that names HeaderVec, ParamVec or smallvec![",
+        help="rewrite every (Arc::from(..), value) tuple, not only those the file shows to be "
+        "header or parameter pairs",
     )
     parser.add_argument("--self-test", action="store_true", help="check the script's own rules")
     args = parser.parse_args()
