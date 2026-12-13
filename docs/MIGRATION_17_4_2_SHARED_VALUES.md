@@ -47,14 +47,19 @@ Almost all of it is in tests, which build requests by hand. `scripts/migrate_sha
 edits marked **script**; the rest the compiler points at. Measured on Sesame-IDAM (public, 6 services): the
 script changed 508 places in 57 files, and 11 lines in 5 files were left for the compiler (four `tracing`
 fields, four `clone()`s into a `String`, two typed parameters taken from a `HashMap` variable, one function
-signature); after that the workspace and its tests build. In this repository's own tests: 369 places by the
-script, 23 by hand.
+signature); after that the workspace and its tests build. In this repository's own tests: 366 places by the
+script, 26 by hand.
 
 ```sh
 python3 scripts/migrate_shared_values.py path/to/service            # report
 python3 scripts/migrate_shared_values.py --write path/to/service    # apply
 cargo check --all-targets
 ```
+
+The script rewrites request literals, and pairs that are pushed or stand in a statement that names
+`HeaderVec`, `ParamVec` or `smallvec![`. `--all-pairs` rewrites every `(Arc::from(..), value)` tuple, for a
+list whose type is only inferred; a tuple that is not a header or parameter pair may then need its
+`.into()` taken out again. Text in string literals and comments is left alone.
 
 ### 1. A pair built from a `String` (script)
 
@@ -167,7 +172,7 @@ stats.entry(req.handler_name.clone())       stats.entry(req.handler_name.to_stri
 | `req.path_params.get("id").cloned()` as `Option<String>` | `.map(ToString::to_string)` |
 | `req.path_params["id"]` | `req.path_params.get("id")` (no indexing: it would panic on a missing name) |
 | `&req.query_params` passed as `&HashMap<String, String>` | `&req.query_params.to_map()` |
-| `req.query_params.insert(k, v)` | build a new one: `Params::from([(k, v)])` or `iter().collect()` |
+| `req.query_params.insert(k, v)` | `let mut m = req.query_params.to_map(); m.insert(k, v); req.query_params = m.into();` (a `Params` is not changed in place) |
 
 A name sent twice (`?tag=a&tag=b`) is now there twice: `get` answers with the last, as the map did,
 `get_all` gives every value, and `len` counts both.

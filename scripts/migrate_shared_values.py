@@ -20,14 +20,16 @@ What it rewrites, in every `.rs` file under the directories (not under `target/`
 2. In a `TypedHandlerRequest { .. }` literal:
      path_params: HashMap::new(),                ->  path_params: Default::default(),
      query_params: HashMap::from([..]),          ->  query_params: HashMap::from([..]).into(),
-3. A header, cookie or parameter pair, wherever it is written (`push`, `smallvec![..]`, `map`):
+3. A header, cookie or parameter pair that is pushed, or written in a statement that names
+   `HeaderVec`, `ParamVec` or `smallvec![` (`--all-pairs`: every `(Arc::from(..), value)` tuple,
+   for a list whose type is only inferred; a tuple that is something else may then stop compiling):
      headers.push((Arc::from("x"), "v".to_string()));  ->  headers.push((Arc::from("x"), "v".into()));
      smallvec![(Arc::from("x"), format!("{v}"))]       ->  smallvec![(Arc::from("x"), format!("{v}").into())]
      .map(|(k, v)| (Arc::from(*k), v.to_string()))     ->  .map(|(k, v)| (Arc::from(*k), v.to_string().into()))
      headers.push(("x".into(), format!("{v}")));       ->  headers.push(("x".into(), format!("{v}").into()));
 
 `.into()` on a value that already has the right type does nothing, so a rewrite that was not
-needed still compiles. What the script does not do, and the compiler then points at: a `String`
+needed still compiles. Text inside string literals and comments is left alone. What the script does not do, and the compiler then points at: a `String`
 taken *out* of a request (`let p: String = req.path.clone()` becomes `req.path.to_string()`,
 `(k.to_string(), v.clone())` becomes `(k.to_string(), v.to_string())`), a request field given to
 `tracing` by value (`route = req.path` becomes `route = %req.path`), and a function signature
@@ -104,6 +106,9 @@ def expression_end(src: str, start: int) -> int:
             nl = src.find("\n", i)
             i = len(src) if nl < 0 else nl
             continue
+        if src.startswith("::<", i):
+            i = skip_generics(src, i + 2)
+            continue
         if c in OPEN:
             depth += 1
         elif c in CLOSE:
@@ -114,6 +119,77 @@ def expression_end(src: str, start: int) -> int:
             return i
         i += 1
     return len(src)
+
+
+def skip_generics(src: str, i: int) -> int:
+    """Index just past the `<..>` that starts at `i` (a turbofish: `HashMap::<String, String>`)."""
+    depth = 0
+    while i < len(src):
+        c = src[i]
+        if c == "<":
+            depth += 1
+        elif c == ">" and src[i - 1] != "-":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        elif c in ";{}":
+            break  # not generics after all
+        i += 1
+    return i
+
+
+def non_code_spans(src: str) -> list[tuple[int, int]]:
+    """The string literals and comments of `src`: nothing in them is code to rewrite."""
+    spans = []
+    i = 0
+    while i < len(src):
+        c = src[i]
+        start = i
+        if src.startswith("//", i):
+            nl = src.find("\n", i)
+            i = len(src) if nl < 0 else nl
+        elif src.startswith("/*", i):
+            end = src.find("*/", i + 2)
+            i = len(src) if end < 0 else end + 2
+        elif c == '"' or (c in "rb" and re.match(r'b?r?#*"', src[i:]) and not src[i - 1 : i].isalnum()):
+            j = i + 1 if c == "b" else i
+            i = skip_string(src, j)
+        elif c == "'" and is_char_literal(src, i):
+            i = skip_string(src, i)
+        else:
+            i += 1
+            continue
+        spans.append((start, i))
+    return spans
+
+
+def in_spans(spans: list[tuple[int, int]], pos: int) -> bool:
+    lo, hi = 0, len(spans)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if spans[mid][1] <= pos:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo < len(spans) and spans[lo][0] <= pos
+
+
+def statement(src: str, pos: int) -> str:
+    """The statement around `pos`: from the previous `;`, `{` or `}` to the next `;`."""
+    start = max(src.rfind(";", 0, pos), src.rfind("{", 0, pos), src.rfind("}", 0, pos)) + 1
+    end = src.find(";", pos)
+    return src[start : len(src) if end < 0 else end]
+
+
+PAIR_CONTEXT = re.compile(r"\b(?:HeaderVec|ParamVec)\b|\bsmallvec!\s*\[")
+
+
+def is_value_list_pair(src: str, m: re.Match) -> bool:
+    """Whether the pair at `m` goes into a header or parameter list, as far as the text tells:
+    it is pushed, or its statement names `HeaderVec`, `ParamVec` or `smallvec![`."""
+    if re.search(r"\.push\(\s*$", src[: m.start()]) or m.group(0).startswith(".push"):
+        return True
+    return bool(PAIR_CONTEXT.search(statement(src, m.start())))
 
 
 def to_shared(expr: str) -> str:
@@ -149,9 +225,11 @@ def to_raw_query(expr: str) -> str:
     return f"Some({to_shared(m.group(1))})"
 
 
-def literal_edits(src: str) -> list[tuple[int, int, str]]:
+def literal_edits(src: str, skip: list[tuple[int, int]]) -> list[tuple[int, int, str]]:
     edits = []
     for m in LITERAL.finditer(src):
+        if in_spans(skip, m.start()):
+            continue
         line_start = src.rfind("\n", 0, m.start()) + 1
         before = src[line_start : m.start()]
         if NOT_A_LITERAL.search(before) or before.lstrip().startswith("//"):
@@ -185,9 +263,15 @@ def literal_edits(src: str) -> list[tuple[int, int, str]]:
     return edits
 
 
-def pair_edits(src: str) -> list[tuple[int, int, str]]:
+def pair_edits(
+    src: str, skip: list[tuple[int, int]], all_pairs: bool
+) -> list[tuple[int, int, str]]:
     edits = []
     for m in PAIR.finditer(src):
+        if in_spans(skip, m.start()):
+            continue
+        if not all_pairs and not is_value_list_pair(src, m):
+            continue
         if src[m.end() - 1] == "(" and "Arc::from" in m.group(0):
             name_end = expression_end(src, m.end())  # the `)` closing `Arc::from(`
             comma = expression_end(src, name_end + 1)
@@ -208,8 +292,9 @@ def pair_edits(src: str) -> list[tuple[int, int, str]]:
     return edits
 
 
-def migrate(src: str) -> tuple[str, int]:
-    edits = sorted(set(literal_edits(src) + pair_edits(src)))
+def migrate(src: str, all_pairs: bool = False) -> tuple[str, int]:
+    skip = non_code_spans(src)
+    edits = sorted(set(literal_edits(src, skip) + pair_edits(src, skip, all_pairs)))
     kept, last_end = [], -1
     for start, end, new in edits:
         if start >= last_end:  # an edit inside another (a push inside a literal's field) waits
@@ -264,6 +349,14 @@ fn f() -> TypedHandlerRequest<Req> {
     ));
     let m = RouteMatch { route, handler_name: handler.to_string(), path_params };
     headers.push(("authorization".into(), format!("Bearer {token}")));
+    let c = TypedHandlerRequest {
+        path_params: HashMap::<String, String>::new(),
+        query_params: std::collections::HashMap::<String, String>::from([(k, v)]),
+        handler_name: "x".to_string(),
+    };
+    let not_a_header = (Arc::from("k"), "v".to_string());
+    let text = "HandlerRequest { path: \\"/pets\\".to_string() }";
+    // headers.push((Arc::from("x"), "v".to_string()));
     a
 }
 impl TryFrom<HandlerRequest> for Req {}
@@ -301,6 +394,14 @@ fn f() -> TypedHandlerRequest<Req> {
     ));
     let m = RouteMatch { route, handler_name: handler.to_string().into(), path_params };
     headers.push(("authorization".into(), format!("Bearer {token}").into()));
+    let c = TypedHandlerRequest {
+        path_params: Default::default(),
+        query_params: std::collections::HashMap::<String, String>::from([(k, v)]).into(),
+        handler_name: "x".into(),
+    };
+    let not_a_header = (Arc::from("k"), "v".to_string());
+    let text = "HandlerRequest { path: \\"/pets\\".to_string() }";
+    // headers.push((Arc::from("x"), "v".to_string()));
     a
 }
 impl TryFrom<HandlerRequest> for Req {}
@@ -325,6 +426,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("paths", nargs="*", type=Path, help="directories or .rs files")
     parser.add_argument("--write", action="store_true", help="change the files (default: report)")
+    parser.add_argument(
+        "--all-pairs",
+        action="store_true",
+        help="rewrite every (Arc::from(..), value) tuple, not only those pushed or in a "
+        "statement that names HeaderVec, ParamVec or smallvec![",
+    )
     parser.add_argument("--self-test", action="store_true", help="check the script's own rules")
     args = parser.parse_args()
     if args.self_test:
@@ -337,7 +444,7 @@ def main() -> int:
             src = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        new, count = migrate(src)
+        new, count = migrate(src, args.all_pairs)
         if count:
             files += 1
             edits += count
