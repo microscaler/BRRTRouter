@@ -63,7 +63,7 @@ fn jwks(secret: &[u8], kid: &str) -> String {
 
 fn request(token: &str) -> (HeaderVec, ParamVec, HeaderVec) {
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     (headers, ParamVec::new(), HeaderVec::new())
 }
 

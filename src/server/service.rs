@@ -9,6 +9,7 @@ use crate::middleware::MetricsMiddleware;
 use crate::router::Router;
 use crate::sanitize::default_sanitizer;
 use crate::security::{SecurityProvider, SecurityRequest};
+use crate::shared_str::SharedStr;
 use crate::spec::SecurityScheme;
 use crate::static_files::StaticFiles;
 use crate::validator_cache::ValidatorCache;
@@ -1360,7 +1361,7 @@ impl AppService {
                 return Ok(());
             }
         };
-        let raw_query = super::request_target::raw_query(&request_target).map(str::to_string);
+        let raw_query = super::request_target::raw_query(&request_target).map(SharedStr::from);
 
         let tenant_id = headers
             .iter()
@@ -1798,7 +1799,7 @@ impl AppService {
             // don't call resolve_security at startup).
             let use_preresolved = self
                 .security_lookup
-                .get(&route_match.handler_name)
+                .get(route_match.handler_name.as_str())
                 .map(Arc::clone)
                 .filter(|rs| !rs.requirements.is_empty());
 
@@ -2357,15 +2358,18 @@ impl AppService {
                     // Always echo X-Request-ID on the response if we have one
                     // JSF P2: Use Arc::from for header names (O(1) clone, no allocation)
                     if let Some(ref rid) = _request_logger.request_id {
-                        headers.push((Arc::from("x-request-id"), rid.to_string()));
+                        headers.push((
+                            Arc::from("x-request-id"),
+                            SharedStr::from_fmt(format_args!("{rid}")),
+                        ));
                     }
                     let has_content_type = headers
                         .iter()
                         .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
                     if response_status_allows_body(hr.status) && !has_content_type {
-                        if let Some(ct) = route.content_type_for(hr.status) {
+                        if let Some(ct) = route.content_type_str_for(hr.status) {
                             // JSF P2: Use Arc::from for header names (O(1) clone, no allocation)
-                            headers.push((Arc::from("content-type"), ct));
+                            headers.push((Arc::from("content-type"), SharedStr::from(ct)));
                         }
                     }
                     // Epic 13.4: HttpFile / format:binary — do not JSON-schema-validate raw bodies.

@@ -111,7 +111,7 @@ fn content_type(resp: &str) -> String {
 #[test]
 fn a_non_stream_answer_keeps_its_content_type() {
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("content-type"), "application/json".to_string()));
+    headers.push((Arc::from("content-type"), "application/json".into()));
     let f = start(HandlerResponse::new(
         401,
         headers,

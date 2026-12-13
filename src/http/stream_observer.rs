@@ -270,7 +270,7 @@ mod tests {
 
     fn headers() -> HeaderVec {
         let mut h = HeaderVec::new();
-        h.push((Arc::from("X-Tab"), "t1".to_string()));
+        h.push((Arc::from("X-Tab"), "t1".into()));
         h
     }
 

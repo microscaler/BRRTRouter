@@ -336,7 +336,7 @@ impl Middleware for MemoryMiddleware {
                 Some(stats) => stats.invocations += 1,
                 None => {
                     handler_stats
-                        .entry(req.handler_name.clone())
+                        .entry(req.handler_name.to_string())
                         .or_insert_with(HandlerMemoryStats::default)
                         .invocations += 1;
                 }

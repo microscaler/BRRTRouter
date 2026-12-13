@@ -130,7 +130,7 @@ mod tests {
     fn params(pairs: &[(&str, &str)]) -> ParamVec {
         let mut p = ParamVec::new();
         for (k, v) in pairs {
-            p.push((Arc::from(*k), (*v).to_string()));
+            p.push((Arc::from(*k), (*v).to_string().into()));
         }
         p
     }

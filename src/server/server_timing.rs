@@ -11,6 +11,7 @@
 //! (`Access-Control-Expose-Headers`) and sends `Timing-Allow-Origin` for an allowed origin, so cross-origin callers
 //! can read both the header and the detailed timing phases.
 
+use crate::shared_str::SharedStr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -43,15 +44,18 @@ pub fn entry(name: &str, dur: Duration) -> String {
 /// Add `name;dur=` to the response headers: appended to an existing `server-timing` header (a proxied response
 /// already carries `upstream`), else as a new header.
 pub fn append(headers: &mut crate::dispatcher::HeaderVec, name: &str, dur: Duration) {
-    let e = entry(name, dur);
+    // Formatted straight into the header's buffer (the format of [`entry`]): one allocation.
+    let ms = dur.as_secs_f64() * 1000.0;
     if let Some((_, v)) = headers
         .iter_mut()
         .find(|(k, _)| k.eq_ignore_ascii_case(HEADER))
     {
-        v.push_str(", ");
-        v.push_str(&e);
+        *v = SharedStr::from_fmt(format_args!("{v}, {name};dur={ms:.3}"));
     } else {
-        headers.push((Arc::from(HEADER), e));
+        headers.push((
+            Arc::from(HEADER),
+            SharedStr::from_fmt(format_args!("{name};dur={ms:.3}")),
+        ));
     }
 }
 

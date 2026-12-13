@@ -172,11 +172,8 @@ fn test_cors_with_jwks_bearer_provider_preflight() {
     // Test: Preflight OPTIONS request should be handled by CORS
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let headers: HeaderVec = smallvec![
-        (Arc::from("origin"), "https://example.com".to_string()),
-        (
-            Arc::from("access-control-request-method"),
-            "POST".to_string()
-        ),
+        (Arc::from("origin"), "https://example.com".into()),
+        (Arc::from("access-control-request-method"), "POST".into()),
     ];
     let req = HandlerRequest {
         request_id: RequestId::new(),
@@ -240,8 +237,11 @@ fn test_cors_with_jwks_bearer_provider_authenticated_request() {
     // Test: Authenticated request should have CORS headers added
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let headers: HeaderVec = smallvec![
-        (Arc::from("origin"), "https://example.com".to_string()),
-        (Arc::from("authorization"), format!("Bearer {}", token)),
+        (Arc::from("origin"), "https://example.com".into()),
+        (
+            Arc::from("authorization"),
+            format!("Bearer {}", token).into()
+        ),
     ];
     let req = HandlerRequest {
         request_id: RequestId::new(),
@@ -327,8 +327,11 @@ fn test_cors_invalid_origin_before_jwks_validation() {
     // Test: Invalid origin should be rejected by CORS before JWKS validation
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let headers: HeaderVec = smallvec![
-        (Arc::from("origin"), "https://evil.com".to_string()),
-        (Arc::from("authorization"), format!("Bearer {}", token)),
+        (Arc::from("origin"), "https://evil.com".into()),
+        (
+            Arc::from("authorization"),
+            format!("Bearer {}", token).into()
+        ),
     ];
     let req = HandlerRequest {
         request_id: RequestId::new(),
@@ -384,11 +387,8 @@ fn test_cors_with_spiffe_provider_preflight() {
     // Test: Preflight OPTIONS request should be handled by CORS
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let headers: HeaderVec = smallvec![
-        (Arc::from("origin"), "https://example.com".to_string()),
-        (
-            Arc::from("access-control-request-method"),
-            "POST".to_string()
-        ),
+        (Arc::from("origin"), "https://example.com".into()),
+        (Arc::from("access-control-request-method"), "POST".into()),
     ];
     let req = HandlerRequest {
         request_id: RequestId::new(),
@@ -453,8 +453,11 @@ fn test_cors_with_spiffe_provider_authenticated_request() {
     // Test: Authenticated request should have CORS headers added
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let headers: HeaderVec = smallvec![
-        (Arc::from("origin"), "https://example.com".to_string()),
-        (Arc::from("authorization"), format!("Bearer {}", token)),
+        (Arc::from("origin"), "https://example.com".into()),
+        (
+            Arc::from("authorization"),
+            format!("Bearer {}", token).into()
+        ),
     ];
     let req = HandlerRequest {
         request_id: RequestId::new(),
@@ -540,8 +543,11 @@ fn test_cors_invalid_origin_before_spiffe_validation() {
     // Test: Invalid origin should be rejected by CORS before SPIFFE validation
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let headers: HeaderVec = smallvec![
-        (Arc::from("origin"), "https://evil.com".to_string()),
-        (Arc::from("authorization"), format!("Bearer {}", token)),
+        (Arc::from("origin"), "https://evil.com".into()),
+        (
+            Arc::from("authorization"),
+            format!("Bearer {}", token).into()
+        ),
     ];
     let req = HandlerRequest {
         request_id: RequestId::new(),
@@ -602,7 +608,10 @@ fn test_jwks_independent_usage() {
 
     // Test: JWKS provider should validate non-SPIFFE tokens
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
-    let headers: HeaderVec = smallvec![(Arc::from("authorization"), format!("Bearer {}", token)),];
+    let headers: HeaderVec = smallvec![(
+        Arc::from("authorization"),
+        format!("Bearer {}", token).into()
+    ),];
     let req = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
@@ -675,10 +684,8 @@ fn test_spiffe_requires_jwks_url() {
     // Note: No jwks_url() call - this should cause validation to fail
 
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
-    let headers: HeaderVec = smallvec![(
-        Arc::from("authorization"),
-        "Bearer invalid-token".to_string()
-    ),];
+    let headers: HeaderVec =
+        smallvec![(Arc::from("authorization"), "Bearer invalid-token".into()),];
     let req = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
@@ -743,7 +750,10 @@ fn test_spiffe_succeeds_with_jwks_url() {
     );
 
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
-    let headers: HeaderVec = smallvec![(Arc::from("authorization"), format!("Bearer {}", token)),];
+    let headers: HeaderVec = smallvec![(
+        Arc::from("authorization"),
+        format!("Bearer {}", token).into()
+    ),];
     let req = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
@@ -832,7 +842,10 @@ fn test_spiffe_algorithm_mismatch_validation() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
-    let headers: HeaderVec = smallvec![(Arc::from("authorization"), format!("Bearer {}", token)),];
+    let headers: HeaderVec = smallvec![(
+        Arc::from("authorization"),
+        format!("Bearer {}", token).into()
+    ),];
     let req = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,

@@ -19,6 +19,7 @@
 use crate::echo::echo_handler;
 use crate::ids::RequestId;
 use crate::router::{ParamVec, RouteMatch};
+use crate::shared_str::SharedStr;
 use crate::spec::RouteMeta;
 use crate::worker_pool::{WorkerPool, WorkerPoolConfig};
 use http::Method;
@@ -46,9 +47,14 @@ pub const MAX_INLINE_HEADERS: usize = 16;
 /// Header names use `Arc<str>` instead of `String` because:
 /// - Header names are often repeated (Content-Type, Authorization, etc.)
 /// - `Arc::clone()` is O(1) atomic increment vs O(n) string copy
-/// - Values remain `String` as they're per-request data from the HTTP request
 /// - Matches the optimization pattern used in ParamVec (P0-1)
-pub type HeaderVec = SmallVec<[(Arc<str>, String); MAX_INLINE_HEADERS]>;
+///
+/// Values are [`SharedStr`] (story 17.4.2): a range of a shared buffer that reads as a `&str`
+/// and clones without allocating. The values of a request's headers are ranges of one buffer,
+/// and a cookie's value is a range of its `cookie` header. An entry is 40 bytes, as it was
+/// with a `String` value. Push a value with `.into()` (`(Arc::from("x"), "v".into())`); see
+/// `docs/MIGRATION_17_4_2_SHARED_VALUES.md`.
+pub type HeaderVec = SmallVec<[(Arc<str>, SharedStr); MAX_INLINE_HEADERS]>;
 
 /// Generate a unique request ID for tracing (ULID string)
 #[must_use]
@@ -73,15 +79,15 @@ pub struct HandlerRequest {
     /// HTTP method (GET, POST, etc.)
     pub method: Method,
     /// Request path
-    pub path: String,
+    pub path: SharedStr,
     /// Name of the handler that should process this request
-    pub handler_name: String,
+    pub handler_name: SharedStr,
     /// Path parameters extracted from the URL (stack-allocated for ≤8 params)
     pub path_params: ParamVec,
     /// Query string parameters (stack-allocated for ≤8 params)
     pub query_params: ParamVec,
     /// Original query octets (no leading `?`) when available for proxy passthrough (Story 10.5).
-    pub raw_query: Option<String>,
+    pub raw_query: Option<SharedStr>,
     /// HTTP headers (stack-allocated for ≤16 headers)
     pub headers: HeaderVec,
     /// Cookies parsed from the Cookie header (stack-allocated for ≤16 cookies)
@@ -158,11 +164,11 @@ pub struct HandlerRequest {
 pub struct HandlerRequestBuilder {
     request_id: Option<RequestId>,
     method: Method,
-    path: String,
-    handler_name: String,
+    path: SharedStr,
+    handler_name: SharedStr,
     path_params: ParamVec,
     query_params: ParamVec,
-    raw_query: Option<String>,
+    raw_query: Option<SharedStr>,
     headers: HeaderVec,
     cookies: HeaderVec,
     body: Option<Value>,
@@ -173,12 +179,12 @@ pub struct HandlerRequestBuilder {
 impl HandlerRequestBuilder {
     /// A request for `method` on `path` (the route's path pattern, as the dispatcher sets it),
     /// with nothing else.
-    pub fn new(method: Method, path: impl Into<String>) -> Self {
+    pub fn new(method: Method, path: impl Into<SharedStr>) -> Self {
         Self {
             request_id: None,
             method,
             path: path.into(),
-            handler_name: String::new(),
+            handler_name: SharedStr::default(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,
@@ -197,31 +203,31 @@ impl HandlerRequestBuilder {
     }
 
     /// The handler the request is for (the operation id).
-    pub fn handler_name(mut self, name: impl Into<String>) -> Self {
+    pub fn handler_name(mut self, name: impl Into<SharedStr>) -> Self {
         self.handler_name = name.into();
         self
     }
 
     /// Adds a path parameter.
-    pub fn path_param(mut self, name: &str, value: impl Into<String>) -> Self {
+    pub fn path_param(mut self, name: &str, value: impl Into<SharedStr>) -> Self {
         self.path_params.push((Arc::from(name), value.into()));
         self
     }
 
     /// Adds a query parameter (decoded, as a handler sees it). A name given twice is there twice.
-    pub fn query_param(mut self, name: &str, value: impl Into<String>) -> Self {
+    pub fn query_param(mut self, name: &str, value: impl Into<SharedStr>) -> Self {
         self.query_params.push((Arc::from(name), value.into()));
         self
     }
 
     /// The query as it was on the wire, without the `?` (what the proxy forwards).
-    pub fn raw_query(mut self, raw: impl Into<String>) -> Self {
+    pub fn raw_query(mut self, raw: impl Into<SharedStr>) -> Self {
         self.raw_query = Some(raw.into());
         self
     }
 
     /// Adds a header. The name is lower-cased, as the server stores names.
-    pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
+    pub fn header(mut self, name: &str, value: impl Into<SharedStr>) -> Self {
         self.headers
             .push((Arc::from(name.to_ascii_lowercase()), value.into()));
         self
@@ -229,7 +235,7 @@ impl HandlerRequestBuilder {
 
     /// Adds a cookie. (It does not add a `cookie` header: add that with [`Self::header`] if the
     /// code under test reads the header itself.)
-    pub fn cookie(mut self, name: &str, value: impl Into<String>) -> Self {
+    pub fn cookie(mut self, name: &str, value: impl Into<SharedStr>) -> Self {
         self.cookies.push((Arc::from(name), value.into()));
         self
     }
@@ -360,7 +366,7 @@ impl HandlerRequest {
     /// A request built field by field, for tests and for code that calls a handler or a middleware
     /// directly: see [`HandlerRequestBuilder`].
     #[must_use]
-    pub fn builder(method: Method, path: impl Into<String>) -> HandlerRequestBuilder {
+    pub fn builder(method: Method, path: impl Into<SharedStr>) -> HandlerRequestBuilder {
         HandlerRequestBuilder::new(method, path)
     }
 
@@ -422,7 +428,7 @@ impl HandlerRequest {
             path: if parts.iter().any(|p| p.path) {
                 self.path.clone()
             } else {
-                String::new()
+                SharedStr::default()
             },
             // The dispatcher's own logs and lookups use it after the hand-off.
             handler_name: self.handler_name.clone(),
@@ -504,7 +510,7 @@ impl HandlerRequest {
     pub fn path_params_map(&self) -> HashMap<String, String> {
         self.path_params
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     }
 
@@ -514,7 +520,7 @@ impl HandlerRequest {
     pub fn query_params_map(&self) -> HashMap<String, String> {
         self.query_params
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     }
 
@@ -524,7 +530,7 @@ impl HandlerRequest {
     pub fn headers_map(&self) -> HashMap<String, String> {
         self.headers
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     }
 }
@@ -610,8 +616,8 @@ impl HandlerResponse {
     /// assert_eq!(res.get_header("cache-control"), Some("no-store"));
     /// ```
     #[must_use]
-    pub fn with_header(mut self, name: &str, value: impl Into<String>) -> Self {
-        self.set_header(name, value.into());
+    pub fn with_header(mut self, name: &str, value: impl Into<SharedStr>) -> Self {
+        self.set_header(name, value);
         self
     }
 
@@ -621,11 +627,11 @@ impl HandlerResponse {
         let mut headers = HeaderVec::new();
         headers.push((
             std::sync::Arc::from("content-type"),
-            "text/event-stream".to_string(),
+            SharedStr::from("text/event-stream"),
         ));
         headers.push((
             std::sync::Arc::from("cache-control"),
-            "no-cache".to_string(),
+            SharedStr::from("no-cache"),
         ));
         Self {
             status: 200,
@@ -657,17 +663,17 @@ impl HandlerResponse {
 
     /// Add or update a header
     // JSF P2: Accept &str and convert to Arc<str> (O(1) for static strings)
-    pub fn set_header(&mut self, name: &str, value: String) {
+    pub fn set_header(&mut self, name: &str, value: impl Into<SharedStr>) {
         // Remove existing header with same name (case-insensitive)
         self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
-        self.headers.push((Arc::from(name), value));
+        self.headers.push((Arc::from(name), value.into()));
     }
 
     /// [`Self::set_header`] for a name the caller keeps as an `Arc<str>`: the name is shared
     /// (a reference-count increment) instead of being allocated again for this response.
-    pub(crate) fn set_header_shared(&mut self, name: &Arc<str>, value: String) {
+    pub(crate) fn set_header_shared(&mut self, name: &Arc<str>, value: impl Into<SharedStr>) {
         self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
-        self.headers.push((Arc::clone(name), value));
+        self.headers.push((Arc::clone(name), value.into()));
     }
 }
 
@@ -1319,7 +1325,7 @@ impl Dispatcher {
         let request = HandlerRequest {
             request_id: request_id.parse().unwrap_or_else(|_| RequestId::new()),
             method: Method::OPTIONS,
-            path: route_match.route.path_pattern.to_string(),
+            path: SharedStr::from(&route_match.route.path_pattern),
             handler_name: route_match.handler_name,
             path_params: route_match.path_params,
             query_params: route_match.query_params,
@@ -1367,7 +1373,7 @@ impl Dispatcher {
         cookies: HeaderVec,
         request_id: String,
         jwt_claims: Option<Value>,
-        raw_query: Option<String>,
+        raw_query: Option<SharedStr>,
     ) -> Option<HandlerResponse> {
         let request_id = request_id.parse().unwrap_or_else(|_| RequestId::new());
         self.dispatch_with_id(
@@ -1392,7 +1398,7 @@ impl Dispatcher {
         cookies: HeaderVec,
         request_id: RequestId,
         jwt_claims: Option<Value>,
-        raw_query: Option<String>,
+        raw_query: Option<SharedStr>,
     ) -> Option<HandlerResponse> {
         let (reply_tx, reply_rx) = mpsc::channel();
         let route_deadline_ms = route_match.route.x_brrtrouter_deadline_ms;
@@ -1404,7 +1410,7 @@ impl Dispatcher {
             "Handler lookup"
         );
 
-        let tx = match self.handlers.get(&route_match.handler_name) {
+        let tx = match self.handlers.get(route_match.handler_name.as_str()) {
             Some(tx) => tx,
             None => {
                 // D2: Handler not found - CRITICAL ERROR
@@ -1421,8 +1427,8 @@ impl Dispatcher {
         let mut request = HandlerRequest {
             request_id,
             method: route_match.route.method.clone(),
-            // JSF P0-2: Convert Arc<str> to String for HandlerRequest
-            path: route_match.route.path_pattern.to_string(),
+            // The route's own pattern, shared (a reference-count increment).
+            path: SharedStr::from(&route_match.route.path_pattern),
             handler_name: route_match.handler_name,
             path_params: route_match.path_params,
             query_params: route_match.query_params,
@@ -1482,7 +1488,7 @@ impl Dispatcher {
             let mut to_handler = std::mem::replace(&mut request, view);
 
             // Check if this handler has a worker pool with backpressure
-            if let Some(pool) = self.worker_pools.get(&request.handler_name) {
+            if let Some(pool) = self.worker_pools.get(request.handler_name.as_str()) {
                 // Use worker pool dispatch with backpressure handling
                 match pool.dispatch(to_handler) {
                     Ok(()) => {
@@ -1503,7 +1509,7 @@ impl Dispatcher {
                 // No worker pool - send directly to handler coroutine
 
                 // C1: Apply backpressure limit
-                if let Some(depth) = self.queue_depths.get(&request.handler_name) {
+                if let Some(depth) = self.queue_depths.get(request.handler_name.as_str()) {
                     if depth.load(std::sync::atomic::Ordering::Relaxed) >= self.queue_bound {
                         error!(
                             request_id = %request_id,

@@ -94,7 +94,7 @@ fn create_request<'a>(
     cookies: &'a HeaderVec,
 ) -> SecurityRequest<'a> {
     headers.clear();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     SecurityRequest {
         headers,
         query,

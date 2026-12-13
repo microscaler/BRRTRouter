@@ -16,6 +16,7 @@
 
 use crate::dispatcher::{HandlerResponse, HeaderVec};
 use crate::router::ParamVec;
+use crate::shared_str::SharedStr;
 use http::Method;
 use std::sync::Arc;
 
@@ -66,7 +67,7 @@ impl RequestHookContext<'_> {
     }
 
     /// Replace every header called `name` (case-insensitive) with one `value`.
-    pub fn set_header(&mut self, name: &str, value: impl Into<String>) {
+    pub fn set_header(&mut self, name: &str, value: impl Into<SharedStr>) {
         self.remove_header(name);
         // Interned: a hook sets the same few names (authorization) on every request.
         self.headers.push((

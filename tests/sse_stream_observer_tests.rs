@@ -258,8 +258,8 @@ fn a_relayed_stream_left_mid_stream_closes_its_lease_as_client_closed() {
         let req = HandlerRequest {
             request_id: brrtrouter::ids::RequestId::new(),
             method: ctx.method.clone(),
-            path: "/stream".to_string(),
-            handler_name: "__e2e_relayed".to_string(),
+            path: "/stream".into(),
+            handler_name: "__e2e_relayed".into(),
             path_params: Default::default(),
             query_params: Default::default(),
             raw_query: None,

@@ -26,8 +26,8 @@ fn create_test_request(method: Method, path: &str, headers: HeaderVec) -> Handle
     HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method,
-        path: path.to_string(),
-        handler_name: "test_handler".to_string(),
+        path: path.to_string().into(),
+        handler_name: "test_handler".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,
@@ -140,8 +140,7 @@ fn test_auth_middleware_valid_token() {
     let auth = AuthMiddleware::new("Bearer valid-token".to_string());
 
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    let headers: HeaderVec =
-        smallvec![(Arc::from("authorization"), "Bearer valid-token".to_string())];
+    let headers: HeaderVec = smallvec![(Arc::from("authorization"), "Bearer valid-token".into())];
 
     let req = create_test_request(Method::GET, "/protected", headers);
     let result = auth.before(&req);
@@ -155,10 +154,7 @@ fn test_auth_middleware_invalid_token() {
     let auth = AuthMiddleware::new("Bearer valid-token".to_string());
 
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    let headers: HeaderVec = smallvec![(
-        Arc::from("authorization"),
-        "Bearer invalid-token".to_string()
-    )];
+    let headers: HeaderVec = smallvec![(Arc::from("authorization"), "Bearer invalid-token".into())];
 
     let req = create_test_request(Method::GET, "/protected", headers);
     let result = auth.before(&req);
@@ -198,8 +194,7 @@ fn test_auth_middleware_case_insensitive_header() {
     // HTTP headers are case-insensitive per RFC 7230
     // "Authorization" (capital A) should match when looking for "authorization" (lowercase)
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    let headers: HeaderVec =
-        smallvec![(Arc::from("Authorization"), "Bearer valid-token".to_string())];
+    let headers: HeaderVec = smallvec![(Arc::from("Authorization"), "Bearer valid-token".into())];
 
     let req = create_test_request(Method::GET, "/protected", headers);
     let result = auth.before(&req);
@@ -221,7 +216,7 @@ fn test_cors_custom_headers() {
 
     // Create request with Origin header (cross-origin)
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -248,14 +243,11 @@ fn test_cors_preflight_response() {
 
     // Create preflight request with Origin and requested method/headers
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     headers.push((
         Arc::from("access-control-request-headers"),
-        "Content-Type".to_string(),
+        "Content-Type".into(),
     ));
     let req = create_test_request(Method::OPTIONS, "/", headers);
 
@@ -293,7 +285,7 @@ fn test_cors_options_without_preflight_header() {
 
     // Test 1: OPTIONS with Origin but no Access-Control-Request-Method (regular OPTIONS, not preflight)
     let mut headers1 = HeaderVec::new();
-    headers1.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers1.push((Arc::from("origin"), "https://example.com".into()));
     // Note: No access-control-request-method header
     let req1 = create_test_request(Method::OPTIONS, "/api/data", headers1);
     let result1 = mw.before(&req1);
@@ -307,11 +299,8 @@ fn test_cors_options_without_preflight_header() {
 
     // Test 2: OPTIONS with Origin and Access-Control-Request-Method (preflight)
     let mut headers2 = HeaderVec::new();
-    headers2.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers2.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers2.push((Arc::from("origin"), "https://example.com".into()));
+    headers2.push((Arc::from("access-control-request-method"), "GET".into()));
     let req2 = create_test_request(Method::OPTIONS, "/api/data", headers2);
     let result2 = mw.before(&req2);
 
@@ -349,11 +338,8 @@ fn test_cors_preflight_denied_disallowed_method_returns_403() {
     let mw = CorsMiddleware::permissive();
     // PATCH is not in permissive() allowed_methods
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "PATCH".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "PATCH".into()));
     let req = create_test_request(Method::OPTIONS, "/api", headers);
     let resp = mw
         .before(&req)
@@ -370,10 +356,10 @@ fn test_cors_preflight_denied_disallowed_method_returns_403() {
 fn test_cors_preflight_invalid_acrm_token_returns_403() {
     let mw = CorsMiddleware::permissive();
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     headers.push((
         Arc::from("access-control-request-method"),
-        "NOT_A_METHOD".to_string(),
+        "NOT_A_METHOD".into(),
     ));
     let req = create_test_request(Method::OPTIONS, "/api", headers);
     let resp = mw
@@ -386,14 +372,11 @@ fn test_cors_preflight_invalid_acrm_token_returns_403() {
 fn test_cors_preflight_disallowed_request_header_returns_403() {
     let mw = CorsMiddleware::permissive();
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     headers.push((
         Arc::from("access-control-request-headers"),
-        "X-Not-Whitelisted".to_string(),
+        "X-Not-Whitelisted".into(),
     ));
     let req = create_test_request(Method::OPTIONS, "/api", headers);
     let resp = mw
@@ -415,7 +398,7 @@ fn test_cors_multiple_origins() {
 
     // Test with first origin
     let mut headers1 = HeaderVec::new();
-    headers1.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers1.push((Arc::from("origin"), "https://example.com".into()));
     let req1 = create_test_request(Method::GET, "/", headers1);
     let mut resp1 = create_test_response(200);
     mw.after(&req1, &mut resp1, Duration::from_millis(0));
@@ -427,7 +410,7 @@ fn test_cors_multiple_origins() {
 
     // Test with second origin
     let mut headers2 = HeaderVec::new();
-    headers2.push((Arc::from("origin"), "https://api.example.com".to_string()));
+    headers2.push((Arc::from("origin"), "https://api.example.com".into()));
     let req2 = create_test_request(Method::GET, "/", headers2);
     let mut resp2 = create_test_response(200);
     mw.after(&req2, &mut resp2, Duration::from_millis(0));
@@ -451,7 +434,7 @@ fn test_cors_multiple_headers() {
 
     // Create request with Origin header (cross-origin)
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -478,7 +461,7 @@ fn test_cors_multiple_methods() {
 
     // Create request with Origin header (cross-origin)
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -495,7 +478,7 @@ fn test_cors_default_configuration() {
 
     // Create request with Origin header (cross-origin)
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -521,9 +504,9 @@ fn test_middleware_combination_auth_and_cors() {
 
     // JSF P2: HeaderVec now uses Arc<str> for keys
     let mut headers: HeaderVec =
-        smallvec![(Arc::from("authorization"), "Bearer valid-token".to_string())];
+        smallvec![(Arc::from("authorization"), "Bearer valid-token".into())];
     // Add Origin header for CORS
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
 
     let req = create_test_request(Method::GET, "/protected", headers);
     let mut resp = create_test_response(200);
@@ -548,7 +531,7 @@ fn test_middleware_combination_auth_failure_with_cors() {
 
     // Add Origin header for CORS (no auth header - will fail auth)
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/protected", headers);
 
     // Test auth middleware first - should fail
@@ -631,7 +614,7 @@ fn test_middleware_edge_case_empty_headers() {
 
     // Add Origin header for CORS validation
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -650,7 +633,7 @@ fn test_middleware_response_modification() {
 
     // Add Origin header for CORS validation
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(404);
 
@@ -711,7 +694,7 @@ fn test_cors_builder_basic() {
         .expect("Valid CORS configuration");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -753,7 +736,7 @@ fn test_cors_metrics_sink_origin_rejection() {
     .with_metrics_sink(m.clone());
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://evil.com".to_string()));
+    headers.push((Arc::from("origin"), "https://evil.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     assert!(cors.before(&req).is_some());
     assert_eq!(m.cors_origin_rejections(), 1);
@@ -768,11 +751,8 @@ fn test_cors_metrics_sink_preflight_denial() {
     let m = Arc::new(MetricsMiddleware::new());
     let cors = CorsMiddleware::permissive().with_metrics_sink(m.clone());
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "PATCH".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "PATCH".into()));
     let req = create_test_request(Method::OPTIONS, "/", headers);
     assert!(cors.before(&req).is_some());
     assert_eq!(m.cors_preflight_denials(), 1);
@@ -798,7 +778,7 @@ fn test_cors_metrics_sink_route_disabled() {
         CorsMiddleware::with_route_policies(global, route_policies).with_metrics_sink(m.clone());
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req_get = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
@@ -819,11 +799,8 @@ fn test_cors_metrics_sink_route_disabled() {
     assert_eq!(m.cors_route_disabled(), 1);
 
     let mut headers_opt = HeaderVec::new();
-    headers_opt.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers_opt.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers_opt.push((Arc::from("origin"), "https://example.com".into()));
+    headers_opt.push((Arc::from("access-control-request-method"), "GET".into()));
     let req_opt = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::OPTIONS,
@@ -855,10 +832,10 @@ fn test_cors_trust_forwarded_host_same_origin_skips_cors_headers() {
         .expect("cors");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("host"), "127.0.0.1:8080".to_string()));
-    headers.push((Arc::from("x-forwarded-host"), "api.example.com".to_string()));
-    headers.push((Arc::from("x-forwarded-port"), "443".to_string()));
-    headers.push((Arc::from("origin"), "https://api.example.com".to_string()));
+    headers.push((Arc::from("host"), "127.0.0.1:8080".into()));
+    headers.push((Arc::from("x-forwarded-host"), "api.example.com".into()));
+    headers.push((Arc::from("x-forwarded-port"), "443".into()));
+    headers.push((Arc::from("origin"), "https://api.example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
     cors.after(&req, &mut resp, Duration::from_millis(0));
@@ -880,12 +857,12 @@ fn test_cors_rfc7239_forwarded_host_proto_same_origin_skips_cors_headers() {
         .expect("cors");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("host"), "127.0.0.1:8080".to_string()));
+    headers.push((Arc::from("host"), "127.0.0.1:8080".into()));
     headers.push((
         Arc::from("forwarded"),
-        "proto=https;host=api.example.com".to_string(),
+        "proto=https;host=api.example.com".into(),
     ));
-    headers.push((Arc::from("origin"), "https://api.example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://api.example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
     cors.after(&req, &mut resp, Duration::from_millis(0));
@@ -903,16 +880,13 @@ fn test_cors_rfc7239_forwarded_precedence_over_x_forwarded_host() {
         .expect("cors");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("host"), "127.0.0.1:8080".to_string()));
-    headers.push((
-        Arc::from("x-forwarded-host"),
-        "wrong.example.com".to_string(),
-    ));
+    headers.push((Arc::from("host"), "127.0.0.1:8080".into()));
+    headers.push((Arc::from("x-forwarded-host"), "wrong.example.com".into()));
     headers.push((
         Arc::from("forwarded"),
-        "proto=https;host=api.example.com".to_string(),
+        "proto=https;host=api.example.com".into(),
     ));
-    headers.push((Arc::from("origin"), "https://api.example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://api.example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
     cors.after(&req, &mut resp, Duration::from_millis(0));
@@ -932,7 +906,7 @@ fn test_cors_builder_with_credentials() {
         .expect("Valid CORS configuration");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -955,7 +929,7 @@ fn test_cors_after_merges_existing_vary_with_origin() {
         .expect("Valid CORS configuration");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
     resp.set_header("vary", "Accept-Encoding".to_string());
@@ -977,11 +951,8 @@ fn test_cors_preflight_includes_credentials_when_enabled() {
         .expect("valid CORS with credentials");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://app.example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://app.example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     let req = create_test_request(Method::OPTIONS, "/resource", headers);
     let resp = cors.before(&req).expect("preflight short-circuit");
     assert_eq!(resp.status, 200);
@@ -1096,7 +1067,7 @@ fn test_cors_builder_expose_headers() {
         .expect("Valid CORS configuration");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -1121,11 +1092,8 @@ fn test_cors_builder_max_age() {
         .expect("Valid CORS configuration");
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     let req = create_test_request(Method::OPTIONS, "/", headers);
 
     let resp = cors.before(&req).expect("Should return preflight response");
@@ -1149,7 +1117,7 @@ fn test_cors_regex_pattern_matching() {
 
     // Test matching origin
     let mut headers_match = HeaderVec::new();
-    headers_match.push((Arc::from("origin"), "https://api.example.com".to_string()));
+    headers_match.push((Arc::from("origin"), "https://api.example.com".into()));
     let req_match = create_test_request(Method::GET, "/", headers_match);
     let mut resp_match = create_test_response(200);
     cors.after(&req_match, &mut resp_match, Duration::from_millis(0));
@@ -1160,7 +1128,7 @@ fn test_cors_regex_pattern_matching() {
 
     // Test non-matching origin
     let mut headers_no_match = HeaderVec::new();
-    headers_no_match.push((Arc::from("origin"), "https://evil.com".to_string()));
+    headers_no_match.push((Arc::from("origin"), "https://evil.com".into()));
     let req_no_match = create_test_request(Method::GET, "/", headers_no_match);
     let mut resp_no_match = create_test_response(200);
     cors.after(&req_no_match, &mut resp_no_match, Duration::from_millis(0));
@@ -1186,7 +1154,7 @@ fn test_cors_builder_regex_patterns() {
 
     // Test matching origin
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://www.example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://www.example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
     cors.after(&req, &mut resp, Duration::from_millis(0));
@@ -1213,7 +1181,7 @@ fn test_cors_custom_validator() {
 
     // Test matching origin
     let mut headers_match = HeaderVec::new();
-    headers_match.push((Arc::from("origin"), "https://api.example.com".to_string()));
+    headers_match.push((Arc::from("origin"), "https://api.example.com".into()));
     let req_match = create_test_request(Method::GET, "/", headers_match);
     let mut resp_match = create_test_response(200);
     cors.after(&req_match, &mut resp_match, Duration::from_millis(0));
@@ -1224,7 +1192,7 @@ fn test_cors_custom_validator() {
 
     // Test non-matching origin
     let mut headers_no_match = HeaderVec::new();
-    headers_no_match.push((Arc::from("origin"), "https://evil.com".to_string()));
+    headers_no_match.push((Arc::from("origin"), "https://evil.com".into()));
     let req_no_match = create_test_request(Method::GET, "/", headers_no_match);
     let mut resp_no_match = create_test_response(200);
     cors.after(&req_no_match, &mut resp_no_match, Duration::from_millis(0));
@@ -1249,7 +1217,7 @@ fn test_cors_builder_custom_validator() {
 
     // Test matching origin
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
     cors.after(&req, &mut resp, Duration::from_millis(0));
@@ -1271,7 +1239,7 @@ fn test_cors_credentials_support() {
     );
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -1312,7 +1280,7 @@ fn test_cors_exposed_headers() {
     );
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -1341,11 +1309,8 @@ fn test_cors_preflight_max_age() {
     );
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     let req = create_test_request(Method::OPTIONS, "/", headers);
 
     let resp = mw.before(&req).expect("should return preflight response");
@@ -1362,7 +1327,7 @@ fn test_cors_secure_default() {
 
     // Default should have empty origins (secure)
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -1376,7 +1341,7 @@ fn test_cors_permissive_for_development() {
     let mw = CorsMiddleware::permissive();
 
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
     let req = create_test_request(Method::GET, "/", headers);
     let mut resp = create_test_response(200);
 
@@ -1407,8 +1372,8 @@ fn test_cors_same_origin_port_comparison() {
     // The bug was that is_same_origin() would normalize Host to port 80 and compare,
     // but it should detect that Origin has explicit non-default port and treat as different
     let mut headers1 = HeaderVec::new();
-    headers1.push((Arc::from("host"), "localhost".to_string()));
-    headers1.push((Arc::from("origin"), "http://localhost:8080".to_string()));
+    headers1.push((Arc::from("host"), "localhost".into()));
+    headers1.push((Arc::from("origin"), "http://localhost:8080".into()));
     let req1 = create_test_request(Method::GET, "/api/data", headers1);
     let mut resp1 = create_test_response(200);
     mw.after(&req1, &mut resp1, Duration::from_millis(0));
@@ -1423,8 +1388,8 @@ fn test_cors_same_origin_port_comparison() {
     // Test 2: Same hostname, same port (explicit) - should be same-origin (no CORS headers)
     // Host: localhost:80, Origin: http://localhost:80
     let mut headers2 = HeaderVec::new();
-    headers2.push((Arc::from("host"), "localhost:80".to_string()));
-    headers2.push((Arc::from("origin"), "http://localhost:80".to_string()));
+    headers2.push((Arc::from("host"), "localhost:80".into()));
+    headers2.push((Arc::from("origin"), "http://localhost:80".into()));
     let req2 = create_test_request(Method::GET, "/api/data", headers2);
     let mut resp2 = create_test_response(200);
     mw.after(&req2, &mut resp2, Duration::from_millis(0));
@@ -1438,8 +1403,8 @@ fn test_cors_same_origin_port_comparison() {
     // Test 3: Same hostname, default port (implicit) - should be same-origin (no CORS headers)
     // Host: localhost (default 80), Origin: http://localhost (default 80)
     let mut headers3 = HeaderVec::new();
-    headers3.push((Arc::from("host"), "localhost".to_string()));
-    headers3.push((Arc::from("origin"), "http://localhost".to_string()));
+    headers3.push((Arc::from("host"), "localhost".into()));
+    headers3.push((Arc::from("origin"), "http://localhost".into()));
     let req3 = create_test_request(Method::GET, "/api/data", headers3);
     let mut resp3 = create_test_response(200);
     mw.after(&req3, &mut resp3, Duration::from_millis(0));
@@ -1453,8 +1418,8 @@ fn test_cors_same_origin_port_comparison() {
     // Test 4: Same hostname, default port (implicit in Host, explicit in Origin) - should be same-origin
     // Host: localhost (default 80), Origin: http://localhost:80
     let mut headers4 = HeaderVec::new();
-    headers4.push((Arc::from("host"), "localhost".to_string()));
-    headers4.push((Arc::from("origin"), "http://localhost:80".to_string()));
+    headers4.push((Arc::from("host"), "localhost".into()));
+    headers4.push((Arc::from("origin"), "http://localhost:80".into()));
     let req4 = create_test_request(Method::GET, "/api/data", headers4);
     let mut resp4 = create_test_response(200);
     mw.after(&req4, &mut resp4, Duration::from_millis(0));
@@ -1468,8 +1433,8 @@ fn test_cors_same_origin_port_comparison() {
     // Test 5: HTTPS with default port 443
     // Host: example.com (default 443), Origin: https://example.com (default 443)
     let mut headers5 = HeaderVec::new();
-    headers5.push((Arc::from("host"), "example.com".to_string()));
-    headers5.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers5.push((Arc::from("host"), "example.com".into()));
+    headers5.push((Arc::from("origin"), "https://example.com".into()));
     let req5 = create_test_request(Method::GET, "/api/data", headers5);
     let mut resp5 = create_test_response(200);
     mw.after(&req5, &mut resp5, Duration::from_millis(0));
@@ -1483,8 +1448,8 @@ fn test_cors_same_origin_port_comparison() {
     // Test 6: HTTPS with different ports - should be cross-origin
     // Host: example.com:443 (default), Origin: https://example.com:8443
     let mut headers6 = HeaderVec::new();
-    headers6.push((Arc::from("host"), "example.com".to_string()));
-    headers6.push((Arc::from("origin"), "https://example.com:8443".to_string()));
+    headers6.push((Arc::from("host"), "example.com".into()));
+    headers6.push((Arc::from("origin"), "https://example.com:8443".into()));
     let req6 = create_test_request(Method::GET, "/api/data", headers6);
     let mut resp6 = create_test_response(200);
     mw.after(&req6, &mut resp6, Duration::from_millis(0));
@@ -1519,15 +1484,12 @@ fn test_cors_x_cors_false_disables_cors() {
 
     // Test OPTIONS request (preflight) - should return 200 without CORS headers
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://evil.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://evil.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     let req = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::OPTIONS,
-        path: "/api/internal".to_string(),
+        path: "/api/internal".into(),
         handler_name: "internal_handler".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
@@ -1562,11 +1524,11 @@ fn test_cors_x_cors_false_disables_cors() {
 
     // Test GET request - should not add CORS headers in after()
     let mut headers2 = HeaderVec::new();
-    headers2.push((Arc::from("origin"), "https://evil.com".to_string()));
+    headers2.push((Arc::from("origin"), "https://evil.com".into()));
     let req2 = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
-        path: "/api/internal".to_string(),
+        path: "/api/internal".into(),
         handler_name: "internal_handler".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
@@ -1624,15 +1586,12 @@ fn test_cors_x_cors_inherit_uses_global_config() {
 
     // Test OPTIONS request with valid origin - should return 200 with CORS headers
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
-    headers.push((
-        Arc::from("access-control-request-method"),
-        "GET".to_string(),
-    ));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
+    headers.push((Arc::from("access-control-request-method"), "GET".into()));
     let req = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::OPTIONS,
-        path: "/api/public".to_string(),
+        path: "/api/public".into(),
         handler_name: "public_handler".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
@@ -1667,11 +1626,11 @@ fn test_cors_x_cors_inherit_uses_global_config() {
 
     // Test GET request - should add CORS headers
     let mut headers2 = HeaderVec::new();
-    headers2.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers2.push((Arc::from("origin"), "https://example.com".into()));
     let req2 = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
-        path: "/api/public".to_string(),
+        path: "/api/public".into(),
         handler_name: "public_handler".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
@@ -1733,13 +1692,13 @@ fn test_cors_x_cors_false_vs_inherit_distinction() {
 
     // Test with same origin header
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("origin"), "https://example.com".to_string()));
+    headers.push((Arc::from("origin"), "https://example.com".into()));
 
     // Test disabled route - should NOT have CORS headers
     let req_disabled = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
-        path: "/api/disabled".to_string(),
+        path: "/api/disabled".into(),
         handler_name: "disabled_handler".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
@@ -1765,7 +1724,7 @@ fn test_cors_x_cors_false_vs_inherit_distinction() {
     let req_inherit = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
-        path: "/api/inherit".to_string(),
+        path: "/api/inherit".into(),
         handler_name: "inherit_handler".into(), // Different handler, so uses global config
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
@@ -1852,8 +1811,8 @@ fn test_cors_ipv6_address_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://[::1]:8080".to_string()),
-            (Arc::from("host"), "[::1]:8080".to_string()),
+            (Arc::from("origin"), "http://[::1]:8080".into()),
+            (Arc::from("host"), "[::1]:8080".into()),
         ],
     );
     let mut resp1 = create_test_response(200);
@@ -1866,8 +1825,8 @@ fn test_cors_ipv6_address_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://[::1]:8080".to_string()),
-            (Arc::from("host"), "[::1]:9090".to_string()),
+            (Arc::from("origin"), "http://[::1]:8080".into()),
+            (Arc::from("host"), "[::1]:9090".into()),
         ],
     );
     let mut resp2 = create_test_response(200);
@@ -1880,8 +1839,8 @@ fn test_cors_ipv6_address_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://[::1]".to_string()),
-            (Arc::from("host"), "[::1]".to_string()),
+            (Arc::from("origin"), "http://[::1]".into()),
+            (Arc::from("host"), "[::1]".into()),
         ],
     );
     let mut resp3 = create_test_response(200);
@@ -1894,8 +1853,8 @@ fn test_cors_ipv6_address_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://[::1:8080".to_string()),
-            (Arc::from("host"), "[::1]:8080".to_string()),
+            (Arc::from("origin"), "http://[::1:8080".into()),
+            (Arc::from("host"), "[::1]:8080".into()),
         ],
     );
     let mut resp4 = create_test_response(200);
@@ -1919,8 +1878,8 @@ fn test_cors_malformed_port_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://example.com:abc".to_string()),
-            (Arc::from("host"), "example.com:0".to_string()),
+            (Arc::from("origin"), "http://example.com:abc".into()),
+            (Arc::from("host"), "example.com:0".into()),
         ],
     );
     let mut resp1 = create_test_response(200);
@@ -1934,8 +1893,8 @@ fn test_cors_malformed_port_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://example.com:abc".to_string()),
-            (Arc::from("host"), "example.com:xyz".to_string()),
+            (Arc::from("origin"), "http://example.com:abc".into()),
+            (Arc::from("host"), "example.com:xyz".into()),
         ],
     );
     let mut resp2 = create_test_response(200);
@@ -1948,8 +1907,8 @@ fn test_cors_malformed_port_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://example.com:0".to_string()),
-            (Arc::from("host"), "example.com:0".to_string()),
+            (Arc::from("origin"), "http://example.com:0".into()),
+            (Arc::from("host"), "example.com:0".into()),
         ],
     );
     let mut resp3 = create_test_response(200);
@@ -1962,8 +1921,8 @@ fn test_cors_malformed_port_parsing() {
         Method::GET,
         "/test",
         smallvec![
-            (Arc::from("origin"), "http://example.com:abc".to_string()),
-            (Arc::from("host"), "example.com".to_string()),
+            (Arc::from("origin"), "http://example.com:abc".into()),
+            (Arc::from("host"), "example.com".into()),
         ],
     );
     let mut resp4 = create_test_response(200);
@@ -1987,8 +1946,8 @@ fn test_cors_same_origin_port_bug_fix() {
     // Old bug: Would incorrectly treat as same-origin, skipping CORS headers
     // Fixed: Correctly detects different ports, adds CORS headers
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("host"), "localhost".to_string()));
-    headers.push((Arc::from("origin"), "http://localhost:8080".to_string()));
+    headers.push((Arc::from("host"), "localhost".into()));
+    headers.push((Arc::from("origin"), "http://localhost:8080".into()));
     let req = create_test_request(Method::GET, "/api/data", headers);
 
     // Verify is_same_origin returns false (different origins)
@@ -2007,8 +1966,8 @@ fn test_cors_same_origin_port_bug_fix() {
     // Host: localhost:80, Origin: http://localhost
     // These should be same-origin (both port 80)
     let mut headers2 = HeaderVec::new();
-    headers2.push((Arc::from("host"), "localhost:80".to_string()));
-    headers2.push((Arc::from("origin"), "http://localhost".to_string()));
+    headers2.push((Arc::from("host"), "localhost:80".into()));
+    headers2.push((Arc::from("origin"), "http://localhost".into()));
     let req2 = create_test_request(Method::GET, "/api/data", headers2);
     let mut resp2 = create_test_response(200);
     mw.after(&req2, &mut resp2, Duration::from_millis(0));
@@ -2023,8 +1982,8 @@ fn test_cors_same_origin_port_bug_fix() {
     // Host: localhost:8080, Origin: http://localhost
     // These should be different origins (8080 vs 80)
     let mut headers3 = HeaderVec::new();
-    headers3.push((Arc::from("host"), "localhost:8080".to_string()));
-    headers3.push((Arc::from("origin"), "http://localhost".to_string()));
+    headers3.push((Arc::from("host"), "localhost:8080".into()));
+    headers3.push((Arc::from("origin"), "http://localhost".into()));
     let req3 = create_test_request(Method::GET, "/api/data", headers3);
     let mut resp3 = create_test_response(200);
     mw.after(&req3, &mut resp3, Duration::from_millis(0));
@@ -2039,8 +1998,8 @@ fn test_cors_same_origin_port_bug_fix() {
     // Host: localhost:3000, Origin: http://localhost:8080
     // These should be different origins
     let mut headers4 = HeaderVec::new();
-    headers4.push((Arc::from("host"), "localhost:3000".to_string()));
-    headers4.push((Arc::from("origin"), "http://localhost:8080".to_string()));
+    headers4.push((Arc::from("host"), "localhost:3000".into()));
+    headers4.push((Arc::from("origin"), "http://localhost:8080".into()));
     let req4 = create_test_request(Method::GET, "/api/data", headers4);
     let mut resp4 = create_test_response(200);
     mw.after(&req4, &mut resp4, Duration::from_millis(0));
@@ -2055,8 +2014,8 @@ fn test_cors_same_origin_port_bug_fix() {
     // Host: localhost:8080, Origin: http://localhost:8080
     // These should be same-origin
     let mut headers5 = HeaderVec::new();
-    headers5.push((Arc::from("host"), "localhost:8080".to_string()));
-    headers5.push((Arc::from("origin"), "http://localhost:8080".to_string()));
+    headers5.push((Arc::from("host"), "localhost:8080".into()));
+    headers5.push((Arc::from("origin"), "http://localhost:8080".into()));
     let req5 = create_test_request(Method::GET, "/api/data", headers5);
     let mut resp5 = create_test_response(200);
     mw.after(&req5, &mut resp5, Duration::from_millis(0));

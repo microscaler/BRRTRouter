@@ -14,6 +14,7 @@
 #![deny(clippy::format_push_string)]
 #![deny(clippy::unnecessary_to_owned)]
 
+use crate::shared_str::SharedStr;
 use crate::spec::RouteMeta;
 use http::Method;
 use regex::Regex;
@@ -37,8 +38,8 @@ pub const MAX_INLINE_PARAMS: usize = 8;
 /// Param names use `Arc<str>` instead of `String` because:
 /// - Names come from the static route tree (known at startup)
 /// - `Arc::clone()` is O(1) atomic increment vs O(n) string copy
-/// - Values remain `String` as they're per-request data from the URL
-pub type ParamVec = SmallVec<[(Arc<str>, String); MAX_INLINE_PARAMS]>;
+/// - Values are [`SharedStr`] (story 17.4.2): they read as `&str` and clone without allocating
+pub type ParamVec = SmallVec<[(Arc<str>, SharedStr); MAX_INLINE_PARAMS]>;
 
 /// Result of successfully matching a request path to a route
 ///
@@ -57,7 +58,7 @@ pub struct RouteMatch {
     /// Stack-allocated for ≤8 params (JSF: no heap in hot path)
     pub path_params: ParamVec,
     /// Name of the handler that should process this request
-    pub handler_name: String,
+    pub handler_name: SharedStr,
     /// Query string parameters (populated by the server)
     /// Stack-allocated for ≤8 params (JSF: no heap in hot path)
     pub query_params: ParamVec,
@@ -109,7 +110,7 @@ impl RouteMatch {
     pub fn path_params_map(&self) -> HashMap<String, String> {
         self.path_params
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     }
 
@@ -119,7 +120,7 @@ impl RouteMatch {
     pub fn query_params_map(&self) -> HashMap<String, String> {
         self.query_params
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
     }
 }
@@ -300,8 +301,8 @@ impl Router {
 
         if let Some((route, params)) = result {
             // RT3: Route matched
-            // JSF P0-2: Convert Arc<str> to String for RouteMatch
-            let handler_name = route.handler_name.to_string();
+            // The route's own name, shared (a reference-count increment).
+            let handler_name = SharedStr::from(&route.handler_name);
 
             // Phase 2.2 hygiene: never emit per-request events at warn!/info!.
             //

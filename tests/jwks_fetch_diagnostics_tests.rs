@@ -156,7 +156,7 @@ fn token(secret: &[u8], kid: &str) -> String {
 
 fn validate(provider: &JwksBearerProvider, token: &str) -> bool {
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let query = ParamVec::new();
     let cookies = HeaderVec::new();
     let request = SecurityRequest {

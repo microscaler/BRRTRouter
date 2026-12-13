@@ -123,17 +123,17 @@ fn test_dispatch_post_item() {
 
     let (reply_tx, reply_rx) = mpsc::channel();
     let mut path_params: ParamVec = ParamVec::new();
-    path_params.push((Arc::from("id"), "item-001".to_string()));
+    path_params.push((Arc::from("id"), "item-001".into()));
     let mut query_params: ParamVec = ParamVec::new();
-    query_params.push((Arc::from("debug"), "true".to_string()));
+    query_params.push((Arc::from("debug"), "true".into()));
     let body = json!({"name": "New Item"});
 
     let request = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::POST,
         // Convert Arc<str> to String for HandlerRequest
-        path: route.path_pattern.to_string(),
-        handler_name: handler_name.clone(),
+        path: route.path_pattern.to_string().into(),
+        handler_name: handler_name.clone().into(),
         path_params,
         query_params,
         raw_query: None,
@@ -173,16 +173,16 @@ fn test_dispatch_get_pet() {
 
     let (reply_tx, reply_rx) = mpsc::channel();
     let mut path_params: ParamVec = ParamVec::new();
-    path_params.push((Arc::from("id"), "12345".to_string()));
+    path_params.push((Arc::from("id"), "12345".into()));
     let mut query_params: ParamVec = ParamVec::new();
-    query_params.push((Arc::from("include"), "stats".to_string()));
+    query_params.push((Arc::from("include"), "stats".into()));
 
     let request = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
         // JSF P0-2: Convert Arc<str> to String for HandlerRequest
-        path: route.path_pattern.to_string(),
-        handler_name: handler_name.clone(),
+        path: route.path_pattern.to_string().into(),
+        handler_name: handler_name.clone().into(),
         path_params,
         query_params,
         raw_query: None,
@@ -227,15 +227,15 @@ fn test_typed_controller_params() {
 
     let (reply_tx, reply_rx) = mpsc::channel();
     let mut path_params: ParamVec = ParamVec::new();
-    path_params.push((Arc::from("id"), "42".to_string()));
+    path_params.push((Arc::from("id"), "42".into()));
     let mut query_params: ParamVec = ParamVec::new();
-    query_params.push((Arc::from("debug"), "true".to_string()));
+    query_params.push((Arc::from("debug"), "true".into()));
 
     let request = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
-        path: "/items/{id}".to_string(),
-        handler_name: "assert_controller".to_string(),
+        path: "/items/{id}".into(),
+        handler_name: "assert_controller".into(),
         path_params,
         query_params,
         raw_query: None,
@@ -271,15 +271,15 @@ fn test_typed_controller_invalid_params() {
     let (reply_tx, reply_rx) = mpsc::channel();
     let mut path_params: ParamVec = ParamVec::new();
     // invalid integer value for id
-    path_params.push((Arc::from("id"), "not_an_int".to_string()));
+    path_params.push((Arc::from("id"), "not_an_int".into()));
     let mut query_params: ParamVec = ParamVec::new();
-    query_params.push((Arc::from("debug"), "true".to_string()));
+    query_params.push((Arc::from("debug"), "true".into()));
 
     let request = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
-        path: "/items/{id}".to_string(),
-        handler_name: "assert_controller".to_string(),
+        path: "/items/{id}".into(),
+        handler_name: "assert_controller".into(),
         path_params,
         query_params,
         raw_query: None,
@@ -321,8 +321,8 @@ fn test_panic_handler_returns_500() {
     let request = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
-        path: "/panic".to_string(),
-        handler_name: "panic".to_string(),
+        path: "/panic".into(),
+        handler_name: "panic".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,

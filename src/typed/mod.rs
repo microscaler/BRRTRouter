@@ -69,5 +69,7 @@
 //! See `docs/PRD_TYPED_HANDLER_HTTP_STATUS.md` and `docs/multipart.md`.
 
 mod core;
+mod params;
 
 pub use core::*;
+pub use params::Params;

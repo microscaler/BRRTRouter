@@ -24,8 +24,8 @@ fn request(handler: &str, reply_tx: mpsc::Sender<Box<HandlerResponse>>) -> Handl
     HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
-        path: "/wait".to_string(),
-        handler_name: handler.to_string(),
+        path: "/wait".into(),
+        handler_name: handler.to_string().into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,
@@ -158,7 +158,7 @@ fn a_panicking_request_does_not_stop_the_other_coroutines() {
         unsafe { spawn_untyped_with_stack_size_and_name(handler, 64 * 1024, Some(name)) }.unwrap();
     let (reply_tx, reply_rx) = mpsc::channel();
     let mut r = request(name, reply_tx);
-    r.path = "/panic".to_string();
+    r.path = "/panic".into();
     tx.send(r).unwrap();
     assert_eq!(reply_rx.recv().unwrap().status, 500);
     for _ in 0..4 {

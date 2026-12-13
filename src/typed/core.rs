@@ -2,11 +2,12 @@
 #[allow(unused_imports)]
 use crate::dispatcher::{Dispatcher, HandlerRequest, HandlerResponse, HandlerSender, HeaderVec};
 use crate::ids::RequestId;
+use crate::shared_str::SharedStr;
+use crate::typed::Params;
 use anyhow::Result;
 use http::Method;
 use serde::Serialize;
 use serde_json;
-use std::collections::HashMap;
 use std::convert::TryFrom;
 use std::sync::Arc;
 use tracing::error;
@@ -148,7 +149,7 @@ impl HttpRedirect {
 impl HandlerResponseOutput for HttpRedirect {
     fn into_handler_response(self) -> Result<HandlerResponse, serde_json::Error> {
         let mut headers = HeaderVec::new();
-        headers.push((Arc::from("location"), self.location));
+        headers.push((Arc::from("location"), SharedStr::from(self.location)));
         Ok(HandlerResponse::new(
             self.status,
             headers,
@@ -249,23 +250,26 @@ impl HandlerResponseOutput for HttpFile {
     fn into_handler_response(self) -> Result<HandlerResponse, serde_json::Error> {
         use base64::Engine;
         let mut headers = HeaderVec::new();
-        headers.push((Arc::from("content-type"), self.content_type.clone()));
+        headers.push((
+            Arc::from("content-type"),
+            SharedStr::from(self.content_type.as_str()),
+        ));
         let disp = match (self.disposition, self.filename.as_deref()) {
             (FileDisposition::Attachment, Some(name)) => {
                 let safe = sanitize_content_disposition_filename(name);
-                format!("attachment; filename=\"{safe}\"")
+                SharedStr::from_fmt(format_args!("attachment; filename=\"{safe}\""))
             }
-            (FileDisposition::Attachment, None) => "attachment".to_string(),
+            (FileDisposition::Attachment, None) => SharedStr::from("attachment"),
             (FileDisposition::Inline, Some(name)) => {
                 let safe = sanitize_content_disposition_filename(name);
-                format!("inline; filename=\"{safe}\"")
+                SharedStr::from_fmt(format_args!("inline; filename=\"{safe}\""))
             }
-            (FileDisposition::Inline, None) => "inline".to_string(),
+            (FileDisposition::Inline, None) => SharedStr::from("inline"),
         };
         headers.push((Arc::from("content-disposition"), disp));
         headers.push((
             Arc::from(crate::server::response::RAW_BODY_ENCODING_HEADER),
-            crate::server::response::RAW_BODY_ENCODING_BASE64.to_string(),
+            SharedStr::from(crate::server::response::RAW_BODY_ENCODING_BASE64),
         ));
         let b64 = base64::engine::general_purpose::STANDARD.encode(&self.bytes);
         Ok(HandlerResponse::new(
@@ -482,17 +486,9 @@ where
                             let path = req.path.clone();
                             let handler_name = req.handler_name.clone();
                             let request_id = req.request_id;
-                            // JSF: Map Arc<str> to String for HashMap
-                            let path_params: HashMap<String, String> = req
-                                .path_params
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.clone()))
-                                .collect();
-                            let query_params: HashMap<String, String> = req
-                                .query_params
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.clone()))
-                                .collect();
+                            // The request's own vectors, shared: no map, no copy of a name or a value.
+                            let path_params = Params::from(req.path_params.clone());
+                            let query_params = Params::from(req.query_params.clone());
                             // Moved out, not deep-copied: claims belong on the typed request;
                             // the generated `TryFrom` reads parameters and body only.
                             let mut req = req;
@@ -687,18 +683,10 @@ where
                             let method = req.method.clone();
                             let path = req.path.clone();
                             let handler_name = req.handler_name.clone();
-                            // Convert SmallVec to HashMap for TypedHandlerRequest API
-                            // JSF: Map Arc<str> to String for HashMap
-                            let path_params: HashMap<String, String> = req
-                                .path_params
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.clone()))
-                                .collect();
-                            let query_params: HashMap<String, String> = req
-                                .query_params
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.clone()))
-                                .collect();
+                            // The typed request takes the parameter vectors as they are
+                            // The request's own vectors, shared: no map, no copy of a name or a value.
+                            let path_params = Params::from(req.path_params.clone());
+                            let query_params = Params::from(req.query_params.clone());
                             // Moved out, not deep-copied: claims belong on the typed request;
                             // the generated `TryFrom` reads parameters and body only.
                             let mut req = req;
@@ -794,17 +782,78 @@ pub struct TypedHandlerRequest<T> {
     /// HTTP method
     pub method: Method,
     /// Request path
-    pub path: String,
+    pub path: SharedStr,
     /// Handler name
-    pub handler_name: String,
+    pub handler_name: SharedStr,
     /// Path parameters extracted from URL
-    pub path_params: HashMap<String, String>,
+    pub path_params: Params,
     /// Query string parameters
-    pub query_params: HashMap<String, String>,
+    pub query_params: Params,
     /// Typed request data (validated and converted)
     pub data: T,
     /// Decoded JWT claims when the route required authentication (BR-2).
     pub jwt_claims: Option<serde_json::Value>,
+}
+
+impl<T> TypedHandlerRequest<T> {
+    /// A typed request with no parameters and no claims: what a test hands a handler.
+    ///
+    /// A struct literal names every field and its type, so it stops compiling when a field is
+    /// added or changes type; a request built here, and filled with the `with_` methods, does not.
+    ///
+    /// ```
+    /// use brrtrouter::typed::TypedHandlerRequest;
+    /// use http::Method;
+    ///
+    /// struct GetPet {
+    ///     id: u64,
+    /// }
+    ///
+    /// let req = TypedHandlerRequest::new(Method::GET, "/pets/{id}", "get_pet", GetPet { id: 42 })
+    ///     .with_path_params([("id", "42")])
+    ///     .with_query_params([("verbose", "true")]);
+    /// assert_eq!(req.path, "/pets/{id}");
+    /// assert_eq!(req.path_params.get("id").map(|v| v.as_str()), Some("42"));
+    /// assert_eq!(req.data.id, 42);
+    /// assert!(req.jwt_claims.is_none());
+    /// ```
+    pub fn new(
+        method: Method,
+        path: impl Into<SharedStr>,
+        handler_name: impl Into<SharedStr>,
+        data: T,
+    ) -> Self {
+        Self {
+            method,
+            path: path.into(),
+            handler_name: handler_name.into(),
+            path_params: Params::new(),
+            query_params: Params::new(),
+            data,
+            jwt_claims: None,
+        }
+    }
+
+    /// The path parameters: a [`Params`], a `HashMap<String, String>`, or an array of pairs.
+    #[must_use]
+    pub fn with_path_params(mut self, params: impl Into<Params>) -> Self {
+        self.path_params = params.into();
+        self
+    }
+
+    /// The query parameters: a [`Params`], a `HashMap<String, String>`, or an array of pairs.
+    #[must_use]
+    pub fn with_query_params(mut self, params: impl Into<Params>) -> Self {
+        self.query_params = params.into();
+        self
+    }
+
+    /// The decoded JWT claims, as the security stage leaves them.
+    #[must_use]
+    pub fn with_jwt_claims(mut self, claims: serde_json::Value) -> Self {
+        self.jwt_claims = Some(claims);
+        self
+    }
 }
 
 impl<T> TypedHandlerFor<T> for TypedHandlerRequest<T>
@@ -817,18 +866,9 @@ where
         let method = req.method.clone();
         let path = req.path.clone();
         let handler_name = req.handler_name.clone();
-        // Convert SmallVec to HashMap for API compatibility
-        // JSF: Map Arc<str> to String
-        let path_params = req
-            .path_params
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
-            .collect();
-        let query_params = req
-            .query_params
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
-            .collect();
+        // The request's own vectors, shared: no map, no copy of a name or a value.
+        let path_params = Params::from(req.path_params.clone());
+        let query_params = Params::from(req.query_params.clone());
         let data = T::try_from(req)?;
 
         Ok(TypedHandlerRequest {
@@ -987,17 +1027,9 @@ impl Dispatcher {
             let method = req.method.clone();
             let path = req.path.clone();
             let handler_name = req.handler_name.clone();
-            // Build typed request maps (convert SmallVec to HashMap for API compatibility)
-            let path_params: HashMap<String, String> = req
-                .path_params
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.clone()))
-                .collect();
-            let query_params: HashMap<String, String> = req
-                .query_params
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.clone()))
-                .collect();
+            // The request's own vectors, shared: no map, no copy of a name or a value.
+            let path_params = Params::from(req.path_params.clone());
+            let query_params = Params::from(req.query_params.clone());
             let data = match H::Request::try_from(req) {
                 Ok(v) => v,
                 Err(err) => {

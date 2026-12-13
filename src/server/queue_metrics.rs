@@ -236,8 +236,8 @@ mod tests {
         let mut req = HandlerRequest {
             request_id: crate::ids::RequestId::new(),
             method: http::Method::GET,
-            path: "/x".to_string(),
-            handler_name: "queue_metrics_test_b".to_string(),
+            path: "/x".into(),
+            handler_name: "queue_metrics_test_b".into(),
             path_params: crate::router::ParamVec::new(),
             query_params: crate::router::ParamVec::new(),
             raw_query: None,

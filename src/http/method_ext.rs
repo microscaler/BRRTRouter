@@ -81,16 +81,16 @@ mod tests {
     fn options_req(origin: &str, request_method: &str) -> HandlerRequest {
         let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
         let mut headers = HeaderVec::new();
-        headers.push((Arc::from("origin"), origin.to_string()));
+        headers.push((Arc::from("origin"), origin.to_string().into()));
         headers.push((
             Arc::from("access-control-request-method"),
-            request_method.to_string(),
+            request_method.to_string().into(),
         ));
         HandlerRequest {
             request_id: RequestId::new(),
             method: Method::OPTIONS,
-            path: "/search".to_string(),
-            handler_name: "cors".to_string(),
+            path: "/search".into(),
+            handler_name: "cors".into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,

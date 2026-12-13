@@ -122,18 +122,15 @@ impl Middleware for JwksHeadersMiddleware {
         // Cache-Control: make JWKS edge-cacheable for 1 hour.
         // The key material changes only on rotation (low frequency), so caching is safe.
         // `must-revalidate` forces re-validation before serving a stale copy.
-        res.set_header(
-            "cache-control",
-            "public, max-age=3600, must-revalidate".to_string(),
-        );
+        res.set_header("cache-control", "public, max-age=3600, must-revalidate");
 
         // X-Content-Type-Options: prevent MIME-sniffing attacks.
         // Without this, a browser might interpret JSON as HTML/JS.
-        res.set_header("x-content-type-options", "nosniff".to_string());
+        res.set_header("x-content-type-options", "nosniff");
 
         // Vary: Accept — caches must distinguish between Accept-based variants.
         // Future-proofs the endpoint if content negotiation is ever added.
-        res.set_header("vary", "Accept".to_string());
+        res.set_header("vary", "Accept");
     }
 }
 
@@ -153,8 +150,8 @@ mod tests {
         HandlerRequest {
             request_id: RequestId::new(),
             method: Method::GET,
-            path: path.to_string(),
-            handler_name: "jwks_handler".to_string(),
+            path: path.to_string().into(),
+            handler_name: "jwks_handler".into(),
             path_params: crate::router::ParamVec::new(),
             query_params: crate::router::ParamVec::new(),
             raw_query: None,
@@ -248,10 +245,7 @@ mod tests {
         let req = make_request("/v1/.well-known/jwks.json");
         let mut headers = HeaderVec::new();
         // JSF P2: Use Arc::from for header names
-        headers.push((
-            std::sync::Arc::from("cache-control"),
-            "no-cache".to_string(),
-        ));
+        headers.push((std::sync::Arc::from("cache-control"), "no-cache".into()));
         let mut res = HandlerResponse::new(200, headers, serde_json::json!({}));
 
         middleware.after(&req, &mut res, Duration::ZERO);
@@ -351,7 +345,7 @@ mod tests {
         // type sets it explicitly — which is what this fixture exercises.
         res.headers.push((
             std::sync::Arc::from("content-type"),
-            "application/json".to_string(),
+            "application/json".into(),
         ));
 
         // Invoke the middleware chain (this is what Dispatcher::dispatch does in D5)
@@ -452,7 +446,7 @@ mod tests {
         let mut res = HandlerResponse::json(200, serde_json::json!({}));
         res.headers.push((
             std::sync::Arc::from("content-type"),
-            "application/json".to_string(),
+            "application/json".into(),
         ));
 
         middleware.after(&req, &mut res, Duration::ZERO);

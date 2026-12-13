@@ -255,11 +255,8 @@ impl Middleware for CompressionMiddleware {
         };
 
         res.body = Value::String(b64);
-        res.set_header(
-            RAW_BODY_ENCODING_HEADER,
-            RAW_BODY_ENCODING_BASE64.to_string(),
-        );
-        res.set_header("content-encoding", "gzip".to_string());
+        res.set_header(RAW_BODY_ENCODING_HEADER, RAW_BODY_ENCODING_BASE64);
+        res.set_header("content-encoding", "gzip");
         if !had_content_type {
             res.set_header("content-type", ct);
         }
@@ -281,7 +278,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
         let mut headers = HeaderVec::new();
         if let Some(v) = ae {
-            headers.push((Arc::from("accept-encoding"), v.to_string()));
+            headers.push((Arc::from("accept-encoding"), v.to_string().into()));
         }
         HandlerRequest {
             request_id: crate::ids::RequestId::new(),

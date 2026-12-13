@@ -1009,7 +1009,7 @@ fn test_bearer_jwt_token_validation() {
     let token = make_token("");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1031,7 +1031,7 @@ fn test_bearer_jwt_invalid_signature() {
     let token = make_token("");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1053,10 +1053,7 @@ fn test_bearer_jwt_malformed_token() {
     // Test malformed token (missing parts)
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((
-        Arc::from("authorization"),
-        "Bearer invalid.token".to_string(),
-    ));
+    headers.push((Arc::from("authorization"), "Bearer invalid.token".into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1080,7 +1077,7 @@ fn test_bearer_jwt_invalid_base64() {
     // JSF P2: HeaderVec now uses Arc<str> for keys
     headers.push((
         Arc::from("authorization"),
-        "Bearer header.invalid_base64.sig".to_string(),
+        "Bearer header.invalid_base64.sig".into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -1107,7 +1104,7 @@ fn test_bearer_jwt_invalid_json() {
 
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1130,7 +1127,7 @@ fn test_bearer_jwt_scope_validation() {
     let token = make_token("read write");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1162,7 +1159,7 @@ fn test_bearer_jwt_cookie_extraction() {
     let token = make_token("");
     let mut cookies: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    cookies.push((Arc::from("auth_token"), token));
+    cookies.push((Arc::from("auth_token"), token.into()));
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
         query: &ParamVec::new(),
@@ -1184,7 +1181,7 @@ fn test_bearer_jwt_wrong_scheme() {
     let token = make_token("");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1205,7 +1202,7 @@ fn test_oauth2_provider_validation() {
     let token = make_token("read");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1226,7 +1223,7 @@ fn test_oauth2_provider_cookie() {
     let token = make_token("read");
     let mut cookies: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    cookies.push((Arc::from("oauth_token"), token));
+    cookies.push((Arc::from("oauth_token"), token.into()));
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
         query: &ParamVec::new(),
@@ -1248,7 +1245,7 @@ fn test_oauth2_provider_wrong_scheme() {
     let token = make_token("");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1271,7 +1268,7 @@ fn test_api_key_provider_header() {
 
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("x-api-key"), "test_key".to_string()));
+    headers.push((Arc::from("x-api-key"), "test_key".into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1293,7 +1290,7 @@ fn test_api_key_provider_query() {
     };
 
     let mut query: ParamVec = ParamVec::new();
-    query.push((Arc::from("api_key"), "test_key".to_string()));
+    query.push((Arc::from("api_key"), "test_key".into()));
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
         query: &query,
@@ -1316,7 +1313,7 @@ fn test_api_key_provider_cookie() {
 
     let mut cookies: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    cookies.push((Arc::from("api_key"), "test_key".to_string()));
+    cookies.push((Arc::from("api_key"), "test_key".into()));
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
         query: &ParamVec::new(),
@@ -1374,7 +1371,7 @@ fn test_malformed_authorization_header() {
     };
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), "Basic dXNlcjpwYXNz".to_string())); // Basic auth instead of Bearer
+    headers.push((Arc::from("authorization"), "Basic dXNlcjpwYXNz".into())); // Basic auth instead of Bearer
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1396,7 +1393,7 @@ fn test_case_insensitive_bearer_scheme() {
     let token = make_token("");
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1418,7 +1415,7 @@ fn test_empty_token_scopes() {
     let token = make_token(""); // Empty scope
     let mut headers: HeaderVec = HeaderVec::new();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1459,7 +1456,7 @@ fn test_jwks_claims_cache_caching() {
         description: None,
     };
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1505,7 +1502,7 @@ fn test_jwks_claims_cache_expiration_with_leeway() {
         description: None,
     };
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1549,7 +1546,7 @@ fn test_jwks_cookie_support() {
         description: None,
     };
     let mut cookies: HeaderVec = HeaderVec::new();
-    cookies.push((Arc::from("auth_token"), token));
+    cookies.push((Arc::from("auth_token"), token.into()));
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
         query: &ParamVec::new(),
@@ -1655,7 +1652,7 @@ fn test_jwks_cache_invalidation() {
         description: None,
     };
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1755,7 +1752,10 @@ fn test_jwks_cache_invalidation_does_not_clear_other_tokens() {
 
     // Create requests for both tokens
     let mut headers1: HeaderVec = HeaderVec::new();
-    headers1.push((Arc::from("authorization"), format!("Bearer {token1}")));
+    headers1.push((
+        Arc::from("authorization"),
+        format!("Bearer {token1}").into(),
+    ));
     let req1 = SecurityRequest {
         headers: &headers1,
         query: &ParamVec::new(),
@@ -1763,7 +1763,10 @@ fn test_jwks_cache_invalidation_does_not_clear_other_tokens() {
     };
 
     let mut headers2: HeaderVec = HeaderVec::new();
-    headers2.push((Arc::from("authorization"), format!("Bearer {token2}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {token2}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -1839,7 +1842,7 @@ fn test_jwks_extract_claims() {
     };
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1866,7 +1869,7 @@ fn test_jwks_extract_claims() {
     let mut invalid_headers: HeaderVec = HeaderVec::new();
     invalid_headers.push((
         Arc::from("authorization"),
-        "Bearer invalid.token.here".to_string(),
+        "Bearer invalid.token.here".into(),
     ));
     let invalid_req = SecurityRequest {
         headers: &invalid_headers,
@@ -1974,7 +1977,10 @@ fn test_jwks_cache_eviction() {
 
     // Validate token1 - should cache
     let mut headers1: HeaderVec = HeaderVec::new();
-    headers1.push((Arc::from("authorization"), format!("Bearer {token1}")));
+    headers1.push((
+        Arc::from("authorization"),
+        format!("Bearer {token1}").into(),
+    ));
     let req1 = SecurityRequest {
         headers: &headers1,
         query: &ParamVec::new(),
@@ -1984,7 +1990,10 @@ fn test_jwks_cache_eviction() {
 
     // Validate token2 - should cache (now 2 entries)
     let mut headers2: HeaderVec = HeaderVec::new();
-    headers2.push((Arc::from("authorization"), format!("Bearer {token2}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {token2}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -1994,7 +2003,10 @@ fn test_jwks_cache_eviction() {
 
     // Validate token3 - should evict token1 (LRU), cache token3
     let mut headers3: HeaderVec = HeaderVec::new();
-    headers3.push((Arc::from("authorization"), format!("Bearer {token3}")));
+    headers3.push((
+        Arc::from("authorization"),
+        format!("Bearer {token3}").into(),
+    ));
     let req3 = SecurityRequest {
         headers: &headers3,
         query: &ParamVec::new(),
@@ -2083,7 +2095,10 @@ fn test_jwks_cache_evictions_counter() {
     };
 
     let mut headers1: HeaderVec = HeaderVec::new();
-    headers1.push((Arc::from("authorization"), format!("Bearer {token1}")));
+    headers1.push((
+        Arc::from("authorization"),
+        format!("Bearer {token1}").into(),
+    ));
     let req1 = SecurityRequest {
         headers: &headers1,
         query: &ParamVec::new(),
@@ -2092,7 +2107,10 @@ fn test_jwks_cache_evictions_counter() {
     assert!(provider.validate(&scheme, &[], &req1));
 
     let mut headers2: HeaderVec = HeaderVec::new();
-    headers2.push((Arc::from("authorization"), format!("Bearer {token2}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {token2}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -2126,7 +2144,10 @@ fn test_jwks_cache_evictions_counter() {
         jsonwebtoken::encode(&header, &claims, &EncodingKey::from_secret(secret)).unwrap()
     };
     let mut headers3: HeaderVec = HeaderVec::new();
-    headers3.push((Arc::from("authorization"), format!("Bearer {token3}")));
+    headers3.push((
+        Arc::from("authorization"),
+        format!("Bearer {token3}").into(),
+    ));
     let req3 = SecurityRequest {
         headers: &headers3,
         query: &ParamVec::new(),
@@ -2163,7 +2184,10 @@ fn test_jwks_cache_evictions_counter() {
         jsonwebtoken::encode(&header, &claims, &EncodingKey::from_secret(secret)).unwrap()
     };
     let mut headers4: HeaderVec = HeaderVec::new();
-    headers4.push((Arc::from("authorization"), format!("Bearer {token4}")));
+    headers4.push((
+        Arc::from("authorization"),
+        format!("Bearer {token4}").into(),
+    ));
     let req4 = SecurityRequest {
         headers: &headers4,
         query: &ParamVec::new(),
@@ -2706,7 +2730,7 @@ fn test_jwks_sub_second_cache_ttl_precision() {
     // Make 10 rapid validation calls
     for _ in 0..10 {
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -2811,7 +2835,7 @@ fn test_jwks_sub_second_cache_ttl_various_values() {
         // Make 5 rapid calls (should all use cached keys if cache is still valid)
         for _ in 0..5 {
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+            headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -2914,7 +2938,7 @@ fn test_jwks_sub_second_cache_ttl_timing_accuracy() {
     // Burst of validates well within TTL (warmup + 5×10ms << 600ms).
     for _ in 0..5 {
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -2941,7 +2965,7 @@ fn test_jwks_sub_second_cache_ttl_timing_accuracy() {
     let before_post_expiry_validate = request_count.load(Ordering::Relaxed);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3066,7 +3090,10 @@ fn test_jwks_sub_second_cache_ttl_no_thread_storm() {
 
         let handle = std::thread::spawn(move || {
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -3337,7 +3364,7 @@ fn test_jwks_refresh_thread_storm_prevention() {
     // Populate cache initially by validating a token (this triggers initial refresh)
     // This ensures cache is non-empty when we test the thread storm scenario
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3371,7 +3398,10 @@ fn test_jwks_refresh_thread_storm_prevention() {
         let handle = std::thread::spawn(move || {
             // Create request in each thread (can't share references across threads)
             let mut thread_headers: HeaderVec = HeaderVec::new();
-            thread_headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            thread_headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let thread_req = SecurityRequest {
                 headers: &thread_headers,
                 query: &ParamVec::new(),
@@ -3495,7 +3525,7 @@ fn test_jwks_refresh_atomic_claim_prevention() {
 
     // Populate cache initially by validating a token (this triggers initial refresh)
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3527,7 +3557,10 @@ fn test_jwks_refresh_atomic_claim_prevention() {
         let handle = std::thread::spawn(move || {
             // Create request in each thread (can't share references across threads)
             let mut thread_headers: HeaderVec = HeaderVec::new();
-            thread_headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            thread_headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let thread_req = SecurityRequest {
                 headers: &thread_headers,
                 query: &ParamVec::new(),
@@ -3663,7 +3696,10 @@ fn test_jwks_condition_variable_wakeup_on_refresh_completion() {
 
             // Create request
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -3784,7 +3820,10 @@ fn test_jwks_condition_variable_wakeup_on_refresh_failure() {
             let start = Instant::now();
 
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -3897,7 +3936,7 @@ fn test_jwks_refresh_in_progress_flag_recovery() {
     // The key test is that the system can handle multiple validations without hanging
     // We don't require all to succeed, just that they complete (don't hang)
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4018,7 +4057,10 @@ fn test_jwks_empty_cache_multiple_waiters_all_woken() {
             barrier_clone.wait();
 
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -4177,7 +4219,10 @@ fn test_jwks_empty_cache_timeout_retry() {
     let handle1 = std::thread::spawn(move || {
         barrier_clone1.wait();
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_clone1}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_clone1}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -4192,7 +4237,10 @@ fn test_jwks_empty_cache_timeout_retry() {
         // Small delay to ensure thread 1 claims the refresh first
         std::thread::sleep(Duration::from_millis(10));
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_clone2}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_clone2}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -4316,7 +4364,7 @@ fn test_jwks_empty_cache_retry_after_failed_refresh() {
 
     // First validation - will trigger refresh that FAILS (HTTP 500), then retry should succeed
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4417,7 +4465,7 @@ fn test_jwks_empty_cache_no_retry_on_successful_empty_response() {
 
     // First validation - will trigger refresh that succeeds but returns empty keys
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4851,7 +4899,7 @@ fn test_jwks_thread_spawn_failure_recovery() {
     };
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4993,7 +5041,10 @@ fn test_jwks_thread_spawn_failure_doesnt_deadlock() {
 
             // Create headers for this thread
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_inner}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_inner}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -5127,7 +5178,10 @@ fn test_jwks_spawn_failure_wakeup_timing() {
             let start = Instant::now();
 
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -5254,7 +5308,10 @@ fn test_jwks_empty_cache_condition_variable_wait() {
     let provider_first = provider.clone();
     let handle_first = std::thread::spawn(move || {
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_first}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_first}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -5285,7 +5342,10 @@ fn test_jwks_empty_cache_condition_variable_wait() {
             let start = Instant::now();
 
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -5434,7 +5494,10 @@ fn test_jwks_empty_cache_wakeup_on_completion() {
             let start = Instant::now();
 
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -5581,7 +5644,10 @@ fn test_jwks_empty_cache_retry_claim_race() {
             barrier_clone.wait();
 
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("authorization"), format!("Bearer {token_clone}")));
+            headers.push((
+                Arc::from("authorization"),
+                format!("Bearer {token_clone}").into(),
+            ));
             let req = SecurityRequest {
                 headers: &headers,
                 query: &ParamVec::new(),
@@ -5718,7 +5784,10 @@ fn test_jwks_empty_cache_timeout_still_empty_check() {
     let handle1 = std::thread::spawn(move || {
         barrier_clone1.wait();
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_clone1}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_clone1}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -5732,7 +5801,10 @@ fn test_jwks_empty_cache_timeout_still_empty_check() {
         barrier_clone2.wait();
         std::thread::sleep(Duration::from_millis(10)); // Ensure thread 1 claims refresh first
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_clone2}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_clone2}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -5761,7 +5833,7 @@ fn test_jwks_empty_cache_timeout_still_empty_check() {
 
     // Verify cache was eventually populated (validation should succeed)
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -5861,7 +5933,10 @@ fn test_jwks_empty_cache_timeout_recovery() {
     let scheme_clone1 = scheme.clone();
     let handle1 = std::thread::spawn(move || {
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_clone1}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_clone1}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -5880,7 +5955,10 @@ fn test_jwks_empty_cache_timeout_recovery() {
     let scheme_clone2 = scheme.clone();
     let handle2 = std::thread::spawn(move || {
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token_clone2}")));
+        headers.push((
+            Arc::from("authorization"),
+            format!("Bearer {token_clone2}").into(),
+        ));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -5917,7 +5995,7 @@ fn test_jwks_empty_cache_timeout_recovery() {
 
     // Verify cache is populated (subsequent validations should succeed immediately)
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),

@@ -488,7 +488,7 @@ impl crate::middleware::Middleware for JwtAuthMiddleware {
         let headers: std::collections::HashMap<String, String> = req
             .headers
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
 
         // Build the query params map (needed for SecurityRequest if used later)
@@ -615,8 +615,8 @@ mod tests {
         HandlerRequest {
             request_id: RequestId::new(),
             method,
-            path: path.to_string(),
-            handler_name: "jwt_auth_test".to_string(),
+            path: path.to_string().into(),
+            handler_name: "jwt_auth_test".into(),
             path_params: crate::router::ParamVec::new(),
             query_params: crate::router::ParamVec::new(),
             raw_query: None,
@@ -1637,10 +1637,11 @@ mod tests {
         set_policies(&mut mw, store);
 
         let mut req = make_request(Method::GET, "/api/users/me");
-        let headers: Vec<(std::sync::Arc<str>, String)> = build_headers("Bearer token", "tenant-1")
-            .into_iter()
-            .map(|(k, v)| (std::sync::Arc::from(k.as_str()), v))
-            .collect();
+        let headers: Vec<(std::sync::Arc<str>, crate::SharedStr)> =
+            build_headers("Bearer token", "tenant-1")
+                .into_iter()
+                .map(|(k, v)| (std::sync::Arc::from(k.as_str()), v.into()))
+                .collect();
         req.headers = HeaderVec::from(headers);
 
         let result = mw.before(&req);
@@ -1670,10 +1671,11 @@ mod tests {
         set_policies(&mut mw, store);
 
         let mut req = make_request(Method::DELETE, "/api/users");
-        let headers: Vec<(std::sync::Arc<str>, String)> = build_headers("Bearer token", "tenant-1")
-            .into_iter()
-            .map(|(k, v)| (std::sync::Arc::from(k.as_str()), v))
-            .collect();
+        let headers: Vec<(std::sync::Arc<str>, crate::SharedStr)> =
+            build_headers("Bearer token", "tenant-1")
+                .into_iter()
+                .map(|(k, v)| (std::sync::Arc::from(k.as_str()), v.into()))
+                .collect();
         req.headers = HeaderVec::from(headers);
 
         let result = mw.before(&req);
@@ -1721,10 +1723,11 @@ mod tests {
         set_policies(&mut mw, store);
 
         let mut req = make_request(Method::POST, "/api/payments");
-        let headers: Vec<(std::sync::Arc<str>, String)> = build_headers("Bearer token", "tenant-1")
-            .into_iter()
-            .map(|(k, v)| (std::sync::Arc::from(k.as_str()), v))
-            .collect();
+        let headers: Vec<(std::sync::Arc<str>, crate::SharedStr)> =
+            build_headers("Bearer token", "tenant-1")
+                .into_iter()
+                .map(|(k, v)| (std::sync::Arc::from(k.as_str()), v.into()))
+                .collect();
         req.headers = HeaderVec::from(headers);
 
         let result = mw.before(&req);

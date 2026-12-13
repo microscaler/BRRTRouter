@@ -29,6 +29,7 @@ use may_minihttp::client::{ClientErrorKind, ClientEvent, ClientObserver};
 use microscaler_timing::{intern, Outcome, Site, Timer};
 
 use crate::dispatcher::HandlerRequest;
+use crate::shared_str::SharedStr;
 
 /// Queue-wait and execution sites of one handler, interned when its coroutine (or worker) starts.
 pub struct HandlerTiming {
@@ -68,7 +69,7 @@ impl HandlerTiming {
 /// A handler coroutine's (or worker's) [`HandlerTiming`], interned on its first request: the
 /// operationId comes with the request, and a coroutine serves one handler.
 #[derive(Default)]
-pub struct HandlerTimingSlot(Option<(String, HandlerTiming)>);
+pub struct HandlerTimingSlot(Option<(SharedStr, HandlerTiming)>);
 
 impl HandlerTimingSlot {
     /// The sites for `req`'s handler; interns only when the handler name changes (in practice,

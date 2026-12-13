@@ -190,13 +190,13 @@ mod tests {
 
     fn q(name: &str, val: &str) -> ParamVec {
         let mut v = ParamVec::new();
-        v.push((Arc::from(name), val.to_string()));
+        v.push((Arc::from(name), val.to_string().into()));
         v
     }
 
     fn h(name: &str, val: &str) -> HeaderVec {
         let mut v = HeaderVec::new();
-        v.push((Arc::from(name), val.to_string()));
+        v.push((Arc::from(name), val.to_string().into()));
         v
     }
 

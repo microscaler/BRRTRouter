@@ -19,7 +19,7 @@ fn test_auth_middleware_allows_valid_token() {
     let mw = AuthMiddleware::new("secret".into());
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    let headers: HeaderVec = smallvec![(Arc::from("authorization"), "secret".to_string())];
+    let headers: HeaderVec = smallvec![(Arc::from("authorization"), "secret".into())];
     let req = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
@@ -69,7 +69,7 @@ fn test_cors_middleware_sets_headers() {
     let mw = CorsMiddleware::permissive();
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     // Add Origin header for CORS validation
-    let headers: HeaderVec = smallvec![(Arc::from("origin"), "https://example.com".to_string())];
+    let headers: HeaderVec = smallvec![(Arc::from("origin"), "https://example.com".into())];
     let req = HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,

@@ -76,13 +76,13 @@ fn request(method: http::Method, path: &str) -> HandlerRequest {
     let (tx, _rx) = may::sync::mpsc::channel();
     let mut headers = HeaderVec::new();
     // What a browser's bodyless POST through Envoy looks like to the BFF.
-    headers.push((Arc::from("accept"), "*/*".to_string()));
-    headers.push((Arc::from("content-length"), "0".to_string()));
+    headers.push((Arc::from("accept"), "*/*".into()));
+    headers.push((Arc::from("content-length"), "0".into()));
     HandlerRequest {
         request_id: RequestId::new(),
         method,
-        path: path.to_string(),
-        handler_name: "bff".to_string(),
+        path: path.to_string().into(),
+        handler_name: "bff".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,

@@ -238,7 +238,7 @@ impl RateLimitMiddleware {
     fn limit_for(&self, req: &HandlerRequest) -> u64 {
         self.config
             .route_limits
-            .get(&req.handler_name)
+            .get(req.handler_name.as_str())
             .copied()
             .unwrap_or(self.config.requests)
             .max(1)
@@ -458,7 +458,10 @@ mod tests {
         let mw = RateLimitMiddleware::new(cfg);
         for i in 0..40 {
             let mut headers = HeaderVec::new();
-            headers.push((std::sync::Arc::from("x-real-ip"), format!("10.0.0.{i}")));
+            headers.push((
+                std::sync::Arc::from("x-real-ip"),
+                format!("10.0.0.{i}").into(),
+            ));
             let req = req_with("h", headers, None);
             let _ = mw.before(&req);
         }

@@ -12,6 +12,7 @@ use may_minihttp::Response;
 use serde_json::{json, Map, Value};
 
 use crate::dispatcher::{HandlerResponse, HeaderVec};
+use crate::shared_str::SharedStr;
 
 /// `Content-Type` for Problem Details responses.
 pub const PROBLEM_CONTENT_TYPE: &str = "application/problem+json";
@@ -172,7 +173,7 @@ impl Problem {
             (PROBLEM_CONTENT_TYPE, self.to_value())
         };
         let mut headers = HeaderVec::new();
-        headers.push((Arc::from("content-type"), ct.to_string()));
+        headers.push((Arc::from("content-type"), SharedStr::from(ct)));
         HandlerResponse::new(self.status, headers, body)
     }
 }

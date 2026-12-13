@@ -219,7 +219,7 @@ impl Sanitizer {
             .iter()
             .map(|(name, value)| {
                 if self.should_redact(name) {
-                    (Arc::clone(name), self.redact_value(name, value))
+                    (Arc::clone(name), self.redact_value(name, value).into())
                 } else {
                     (Arc::clone(name), value.clone())
                 }
@@ -288,7 +288,7 @@ impl Sanitizer {
             .iter()
             .map(|(name, value)| {
                 if self.should_redact(name) {
-                    (Arc::clone(name), self.redact_value(name, value))
+                    (Arc::clone(name), self.redact_value(name, value).into())
                 } else {
                     (Arc::clone(name), value.clone())
                 }
@@ -647,12 +647,12 @@ mod tests {
     fn test_sanitize_headers_masks_authorization() {
         let s = Sanitizer::new(RedactionLevel::Credentials);
         let headers: HeaderVec = smallvec::smallvec![
-            (Arc::from("content-type"), "application/json".to_string()),
+            (Arc::from("content-type"), "application/json".into()),
             (
                 Arc::from("authorization"),
-                "Bearer sk_live_secret123".to_string()
+                "Bearer sk_live_secret123".into()
             ),
-            (Arc::from("host"), "example.com".to_string()),
+            (Arc::from("host"), "example.com".into()),
         ];
         let safe = s.sanitize_headers(&headers);
         assert_eq!(safe[0].1, "application/json");
@@ -664,7 +664,7 @@ mod tests {
     fn test_sanitize_headers_none_level_passthrough() {
         let s = Sanitizer::new(RedactionLevel::None);
         let headers: HeaderVec =
-            smallvec::smallvec![(Arc::from("authorization"), "Bearer secret".to_string()),];
+            smallvec::smallvec![(Arc::from("authorization"), "Bearer secret".into()),];
         let safe = s.sanitize_headers(&headers);
         assert_eq!(safe[0].1, "Bearer secret");
     }
@@ -673,12 +673,9 @@ mod tests {
     fn test_sanitize_headers_masks_cookie() {
         let s = Sanitizer::new(RedactionLevel::Credentials);
         let headers: HeaderVec = smallvec::smallvec![
-            (Arc::from("cookie"), "session=abc123".to_string()),
-            (
-                Arc::from("set-cookie"),
-                "session=abc123; HttpOnly".to_string()
-            ),
-            (Arc::from("x-tenant-id"), "acme".to_string()),
+            (Arc::from("cookie"), "session=abc123".into()),
+            (Arc::from("set-cookie"), "session=abc123; HttpOnly".into()),
+            (Arc::from("x-tenant-id"), "acme".into()),
         ];
         let safe = s.sanitize_headers(&headers);
         assert_eq!(safe[0].1, "<REDACTED>");
@@ -690,12 +687,12 @@ mod tests {
     fn test_headers_for_log_json_redacts_secrets() {
         let s = Sanitizer::new(RedactionLevel::Credentials);
         let headers: HeaderVec = smallvec::smallvec![
-            (Arc::from("content-type"), "application/json".to_string()),
+            (Arc::from("content-type"), "application/json".into()),
             (
                 Arc::from("authorization"),
-                "Bearer sk_live_secret123".to_string()
+                "Bearer sk_live_secret123".into()
             ),
-            (Arc::from("x-request-id"), "req-1".to_string()),
+            (Arc::from("x-request-id"), "req-1".into()),
         ];
         let logged = s.headers_for_log(&headers);
         let parsed: Value = serde_json::from_str(&logged).expect("valid json object");
@@ -716,24 +713,24 @@ mod tests {
         ] {
             let s = Sanitizer::new(level);
             let headers: HeaderVec = smallvec::smallvec![
-                (Arc::from("x-request-id"), "req-1".to_string()),
+                (Arc::from("x-request-id"), "req-1".into()),
                 (
                     Arc::from("authorization"),
-                    "Bearer sk_live_secret123".to_string()
+                    "Bearer sk_live_secret123".into()
                 ),
                 (
                     Arc::from("user-agent"),
-                    "a \"quoted\" \\ agent\twith\u{1}ctl é".to_string()
+                    "a \"quoted\" \\ agent\twith\u{1}ctl é".into()
                 ),
-                (Arc::from("cookie"), "a=b".to_string()),
-                (Arc::from("x-api-key"), "abcdef123".to_string()),
-                (Arc::from("accept"), "first".to_string()),
-                (Arc::from("X-Mixed-Token"), "tok_12345".to_string()),
-                (Arc::from("accept"), "second".to_string()),
+                (Arc::from("cookie"), "a=b".into()),
+                (Arc::from("x-api-key"), "abcdef123".into()),
+                (Arc::from("accept"), "first".into()),
+                (Arc::from("X-Mixed-Token"), "tok_12345".into()),
+                (Arc::from("accept"), "second".into()),
             ];
             let mut map = serde_json::Map::new();
             for (name, value) in s.sanitize_headers(&headers).iter() {
-                map.insert(name.to_string(), Value::String(value.clone()));
+                map.insert(name.to_string(), Value::String(value.to_string()));
             }
             assert_eq!(s.headers_for_log(&headers), Value::Object(map).to_string());
         }
@@ -774,8 +771,8 @@ mod tests {
             assert!(!s.should_redact(name), "{name}");
         }
         let line = s.headers_for_log(&smallvec::smallvec![
-            (Arc::from("x-api-key"), "sk_live_abcdef".to_string()),
-            (Arc::from("x-auth-token"), "tok_secret_value".to_string()),
+            (Arc::from("x-api-key"), "sk_live_abcdef".into()),
+            (Arc::from("x-auth-token"), "tok_secret_value".into()),
         ]);
         assert!(!line.contains("sk_live_abcdef"), "{line}");
         assert!(!line.contains("tok_secret_value"), "{line}");
@@ -881,8 +878,8 @@ mod tests {
     fn test_sanitize_params_masks_sensitive() {
         let s = Sanitizer::new(RedactionLevel::Credentials);
         let params: ParamVec = smallvec::smallvec![
-            (Arc::from("page"), "1".to_string()),
-            (Arc::from("api_key"), "sk_live_xyz123".to_string()),
+            (Arc::from("page"), "1".into()),
+            (Arc::from("api_key"), "sk_live_xyz123".into()),
         ];
         let safe = s.sanitize_params(&params);
         assert_eq!(safe[0].1, "1");
@@ -892,7 +889,7 @@ mod tests {
     #[test]
     fn test_sanitize_params_none_level_passthrough() {
         let s = Sanitizer::new(RedactionLevel::None);
-        let params: ParamVec = smallvec::smallvec![(Arc::from("token"), "abc12345".to_string()),];
+        let params: ParamVec = smallvec::smallvec![(Arc::from("token"), "abc12345".into()),];
         let safe = s.sanitize_params(&params);
         assert_eq!(safe[0].1, "abc12345");
     }

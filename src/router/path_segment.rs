@@ -3,6 +3,9 @@
 //! Story 10.3 — inbound path params are decoded here before handlers see them.
 //! This is **not** form-urlencoded: `+` is a literal plus, never a space.
 
+use crate::shared_str::SharedStr;
+use smallvec::SmallVec;
+
 /// Decode a single path segment with RFC 3986 percent-decoding.
 ///
 /// # Policy (aligned with Story 10.2 “no panic”, path-specific for `+`)
@@ -26,9 +29,33 @@ pub fn decode_path_segment(segment: &str) -> String {
     }
 }
 
+/// [`decode_path_segment`] into a [`SharedStr`], for the router: one allocation whatever the
+/// segment holds (a segment with a `%` is decoded on the stack first, up to
+/// [`DECODE_INLINE`] bytes), where decoding to a `String` and converting would cost two.
+///
+/// Same result as [`decode_path_segment`] for every input (a unit test compares them).
+#[must_use]
+pub(crate) fn decode_path_segment_shared(segment: &str) -> SharedStr {
+    if !segment.as_bytes().contains(&b'%') {
+        return SharedStr::from(segment);
+    }
+    let mut out: SmallVec<[u8; DECODE_INLINE]> = SmallVec::new();
+    percent_decode_into(segment, &mut out);
+    SharedStr::from(String::from_utf8_lossy(&out).as_ref())
+}
+
+/// Bytes of a decoded segment held on the stack by [`decode_path_segment_shared`].
+const DECODE_INLINE: usize = 128;
+
 fn percent_decode_lossy(input: &str) -> String {
+    let mut out: SmallVec<[u8; DECODE_INLINE]> = SmallVec::new();
+    percent_decode_into(input, &mut out);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Percent-decodes `input` onto `out`; an illegal or truncated `%` sequence stays as it is.
+fn percent_decode_into(input: &str, out: &mut SmallVec<[u8; DECODE_INLINE]>) {
     let bytes = input.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
@@ -41,7 +68,6 @@ fn percent_decode_lossy(input: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn from_hex(b: u8) -> Option<u8> {
@@ -122,5 +148,85 @@ mod tests {
     #[test]
     fn decode_path_segment_negative_n8_control_tab() {
         assert_eq!(decode_path_segment("a%09b"), "a\tb");
+    }
+
+    /// Every string of up to `len` symbols over `alphabet`.
+    fn strings(alphabet: &[&str], len: usize) -> Vec<String> {
+        let mut all = vec![String::new()];
+        let mut last = all.clone();
+        for _ in 0..len {
+            let mut next = Vec::new();
+            for s in &last {
+                for a in alphabet {
+                    next.push(format!("{s}{a}"));
+                }
+            }
+            all.extend(next.iter().cloned());
+            last = next;
+        }
+        all
+    }
+
+    #[test]
+    fn decode_path_segment_shared_positive_same_as_decode_path_segment() {
+        // The router's one-allocation decoder against the documented one, over every string of
+        // up to 5 symbols that can start, continue, truncate or break a `%` sequence or a UTF-8
+        // character, and over the cases of the tests above.
+        let alphabet = ["%", "4", "1", "F", "g", "C3", "B4", "+", "/", "a"];
+        let mut n = 0;
+        for s in strings(&alphabet, 5) {
+            assert_eq!(
+                decode_path_segment_shared(&s).as_str(),
+                decode_path_segment(&s),
+                "segment {s:?}"
+            );
+            n += 1;
+        }
+        assert!(n > 100_000, "{n} segments compared");
+        for s in [
+            "Western%20Cape",
+            "C%C3%B4te",
+            "simple-id._~",
+            "a%2Fb",
+            "%E6%9D%B1%E4%BA%AC",
+            "Western+Cape",
+            "%",
+            "%2",
+            "%GG",
+            "%2E%2E",
+            "%2520",
+            "a%00b",
+            "%FF",
+            "",
+            "caf\u{e9}%",
+            "%C3",
+            "%C3%",
+            "%C3%B",
+            "\u{6771}%E4%BA%AC%",
+        ] {
+            assert_eq!(
+                decode_path_segment_shared(s).as_str(),
+                decode_path_segment(s),
+                "{s:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn decode_path_segment_shared_negative_longer_than_the_stack_scratch() {
+        let long = format!(
+            "{}%20{}",
+            "a".repeat(DECODE_INLINE * 2),
+            "%C3%B4".repeat(DECODE_INLINE)
+        );
+        assert_eq!(
+            decode_path_segment_shared(&long).as_str(),
+            decode_path_segment(&long)
+        );
+        let bad = format!("{}%FF", "b".repeat(DECODE_INLINE * 2));
+        assert_eq!(
+            decode_path_segment_shared(&bad).as_str(),
+            decode_path_segment(&bad)
+        );
     }
 }

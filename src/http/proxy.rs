@@ -42,6 +42,7 @@ use crate::dispatcher::{HandlerRequest, HandlerResponse, HeaderVec};
 use crate::router::ParamVec;
 use crate::server::request::parse_query_params;
 use crate::server::request_target::{max_request_target_octets, request_target_exceeds_limit};
+use crate::shared_str::SharedStr;
 
 const DEFAULT_DOWNSTREAM_PORT: u16 = 8080;
 const DEFAULT_PROXY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -230,8 +231,10 @@ pub fn proxy_error_response(err: &ProxyError) -> HandlerResponse {
             "message": err.to_string(),
         }),
     );
-    resp.headers
-        .push((Arc::from("content-type"), "application/json".to_string()));
+    resp.headers.push((
+        Arc::from("content-type"),
+        SharedStr::from("application/json"),
+    ));
     resp
 }
 
@@ -1167,7 +1170,7 @@ fn proxy_sse_inner(
             continue;
         }
         if let Ok(v) = value.to_str() {
-            headers.push((Arc::from(name), v.to_string()));
+            headers.push((Arc::from(name), SharedStr::from(v)));
         }
     }
 
@@ -1180,7 +1183,7 @@ fn proxy_sse_inner(
         {
             headers.push((
                 Arc::from("content-type"),
-                content_type.unwrap_or_else(|| "application/json".to_string()),
+                SharedStr::from(content_type.as_deref().unwrap_or("application/json")),
             ));
         }
         return Ok(HandlerResponse::new(status, headers, body));
@@ -1530,7 +1533,7 @@ fn untyped_response(
             continue;
         }
         if let Ok(s) = value.to_str() {
-            out_headers.push((Arc::from(name.as_str()), s.to_string()));
+            out_headers.push((Arc::from(name.as_str()), SharedStr::from(s)));
         }
     }
     if !out_headers
@@ -1539,13 +1542,13 @@ fn untyped_response(
     {
         out_headers.push((
             Arc::from("content-type"),
-            content_type.unwrap_or("application/json").to_string(),
+            SharedStr::from(content_type.unwrap_or("application/json")),
         ));
     }
     if raw_json {
         out_headers.push((
             Arc::from(crate::server::response::RAW_BODY_ENCODING_HEADER),
-            crate::server::response::RAW_BODY_ENCODING_JSON.to_string(),
+            SharedStr::from(crate::server::response::RAW_BODY_ENCODING_JSON),
         ));
     }
 
@@ -1580,8 +1583,8 @@ mod tests {
         HandlerRequest {
             request_id: RequestId::new(),
             method,
-            path: "/api/v1/fleet/vehicles".to_string(),
-            handler_name: "proxy_test".to_string(),
+            path: "/api/v1/fleet/vehicles".into(),
+            handler_name: "proxy_test".into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,
@@ -1598,7 +1601,7 @@ mod tests {
     fn param_vec(pairs: &[(&str, &str)]) -> ParamVec {
         let mut params = ParamVec::new();
         for (k, v) in pairs {
-            params.push((Arc::from(*k), (*v).to_string()));
+            params.push((Arc::from(*k), (*v).to_string().into()));
         }
         params
     }
@@ -2555,7 +2558,7 @@ mod tests {
         // Forced unsafe passthrough octets → composition 400 before dial (not 502).
         let mut req = empty_request(Method::GET);
         req.query_params = param_vec(&[("q", "a b")]);
-        req.raw_query = Some("q=a b".to_string());
+        req.raw_query = Some("q=a b".into());
         let res = proxy_untyped(&req, "no-such-service-xyz.invalid", "/p");
         assert_eq!(res.status, 400, "Loadlinker-class must not be 502");
         assert_eq!(res.body["reason"], "unsafe_raw_query");
@@ -2769,13 +2772,13 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         let mut hdrs = HeaderVec::new();
         for (k, v) in headers {
-            hdrs.push((Arc::from(*k), (*v).to_string()));
+            hdrs.push((Arc::from(*k), (*v).to_string().into()));
         }
         HandlerRequest {
             request_id: RequestId::new(),
             method: crate::http::method_query(),
-            path: "/search".to_string(),
-            handler_name: "query_proxy_test".to_string(),
+            path: "/search".into(),
+            handler_name: "query_proxy_test".into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,
@@ -3388,7 +3391,7 @@ mod tests {
         std::env::set_var("SERVICE_HTTP_PORT", port.to_string());
         let mut req = empty_request(Method::GET);
         req.headers
-            .push((Arc::from("accept-encoding"), "gzip, br".to_string()));
+            .push((Arc::from("accept-encoding"), "gzip, br".into()));
         let res = proxy_sse(&req, "127.0.0.1", "/stream");
         std::env::remove_var("SERVICE_HTTP_PORT");
 

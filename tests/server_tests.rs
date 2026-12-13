@@ -497,12 +497,12 @@ fn test_headers_and_cookies() {
         let headers_map: HashMap<String, String> = req
             .headers
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
         let cookies_map: HashMap<String, String> = req
             .cookies
             .iter()
-            .map(|(k, v)| (k.to_string(), v.clone()))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
         let response = HandlerResponse {
             status: 200,

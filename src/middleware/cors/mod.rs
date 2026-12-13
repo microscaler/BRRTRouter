@@ -55,6 +55,7 @@ use tracing::{debug, warn};
 
 use crate::dispatcher::{HandlerRequest, HandlerResponse, HeaderVec};
 use crate::middleware::{AfterRequestParts, MetricsMiddleware, Middleware};
+use crate::shared_str::SharedStr;
 
 /// Default CORS `Access-Control-Allow-Methods` list (Epic 11 / Story 11.1).
 ///
@@ -163,31 +164,35 @@ const AFTER_HEADERS: &[&str] = &[
 static INHERIT: RouteCorsPolicy = RouteCorsPolicy::Inherit;
 
 /// Response header values that depend only on one policy's configuration (the global policy or
-/// a route's `x-cors` object), joined once instead of on every request.
+/// a route's `x-cors` object), joined once instead of on every request. Each is one buffer that
+/// every response shares: setting the header is a reference-count increment.
 struct PolicyValues {
     /// `Access-Control-Allow-Methods`.
-    allow_methods: String,
+    allow_methods: SharedStr,
     /// `Access-Control-Allow-Headers`.
-    allow_headers: String,
+    allow_headers: SharedStr,
     /// `Access-Control-Expose-Headers` for a response that does not carry the header yet: the
     /// configured names, then `server-timing` while that header is on. `None`: nothing to expose.
-    expose_headers: Option<String>,
+    expose_headers: Option<SharedStr>,
 }
 
 impl PolicyValues {
     fn new(methods: &[Method], headers: &[String], expose: &[String]) -> Self {
         Self {
-            allow_methods: methods
-                .iter()
-                .map(Method::as_str)
-                .collect::<Vec<_>>()
-                .join(", "),
-            allow_headers: headers.join(", "),
+            allow_methods: SharedStr::from(
+                methods
+                    .iter()
+                    .map(Method::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            allow_headers: SharedStr::from(headers.join(", ")),
             expose_headers: exposed_header_list(
                 None,
                 expose,
                 crate::server::server_timing::enabled(),
-            ),
+            )
+            .map(SharedStr::from),
         }
     }
 }
@@ -199,7 +204,7 @@ struct Prebuilt {
     /// Routes with their own `x-cors` object, by handler name.
     routes: HashMap<String, PolicyValues>,
     /// `Vary` for a response that has none yet.
-    vary: String,
+    vary: SharedStr,
 }
 
 /// Tokens CORS adds to `Vary` (stable order for [`vary_merge::merge_vary_field_value`]).
@@ -373,10 +378,10 @@ impl CorsMiddleware {
                     RouteCorsPolicy::Inherit | RouteCorsPolicy::Disabled => None,
                 })
                 .collect(),
-            vary: vary_merge::merge_vary_field_value(
+            vary: SharedStr::from(vary_merge::merge_vary_field_value(
                 None,
                 cors_vary_tokens(self.allow_private_network_access),
-            ),
+            )),
         })
     }
 
@@ -1014,26 +1019,28 @@ impl CorsMiddleware {
         let mut headers = HeaderVec::new();
         headers.push((
             std::sync::Arc::from("access-control-allow-origin"),
-            origin.to_string(),
+            SharedStr::from(origin),
         ));
         headers.push((
             std::sync::Arc::from("access-control-allow-methods"),
-            allowed_methods
-                .iter()
-                .map(|m| m.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
+            SharedStr::from(
+                allowed_methods
+                    .iter()
+                    .map(|m| m.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
         ));
         headers.push((
             std::sync::Arc::from("access-control-allow-headers"),
-            allowed_headers.join(", "),
+            SharedStr::from(allowed_headers.join(", ")),
         ));
 
         // Add credentials header if enabled
         if allow_credentials {
             headers.push((
                 std::sync::Arc::from("access-control-allow-credentials"),
-                "true".to_string(),
+                SharedStr::from("true"),
             ));
         }
 
@@ -1041,7 +1048,7 @@ impl CorsMiddleware {
         if let Some(age) = max_age {
             headers.push((
                 std::sync::Arc::from("access-control-max-age"),
-                age.to_string(),
+                SharedStr::from_fmt(format_args!("{age}")),
             ));
         }
 
@@ -1051,7 +1058,7 @@ impl CorsMiddleware {
         if self.allow_private_network_access && pna_requested {
             headers.push((
                 std::sync::Arc::from("access-control-allow-private-network"),
-                "true".to_string(),
+                SharedStr::from("true"),
             ));
         }
 
@@ -1060,7 +1067,7 @@ impl CorsMiddleware {
             None,
             cors_vary_tokens(self.allow_private_network_access),
         );
-        headers.push((std::sync::Arc::from("vary"), vary_merged));
+        headers.push((std::sync::Arc::from("vary"), SharedStr::from(vary_merged)));
 
         // Empty JSON object — not `null` — so OpenAPI response validation (`type: object`) passes
         // when middleware short-circuits OPTIONS (e.g. `options_user` documents `200` + JSON schema).
@@ -1333,12 +1340,12 @@ impl Middleware for CorsMiddleware {
             }
         };
 
-        // Header values are `String`s owned by the response (`HeaderVec`), so each header set
-        // below costs one allocation for its value; names and the joined lists are shared.
+        // The names and the policy's joined lists are shared (a reference-count increment each);
+        // a value that depends on the request (the origin) is copied into the response.
         let names = &*HEADER_NAMES;
 
         // Set CORS headers (only one origin per response - CORS spec requirement)
-        res.set_header_shared(&names.allow_origin, validated_origin.to_owned());
+        res.set_header_shared(&names.allow_origin, validated_origin);
 
         // Set allowed methods and headers
         res.set_header_shared(&names.allow_methods, values.allow_methods.clone());
@@ -1346,7 +1353,7 @@ impl Middleware for CorsMiddleware {
 
         // Add credentials header if enabled
         if allow_credentials {
-            res.set_header_shared(&names.allow_credentials, "true".to_owned());
+            res.set_header_shared(&names.allow_credentials, "true");
         }
 
         // Add exposed headers if configured; Server-Timing is always exposed while it is on.
@@ -1373,20 +1380,20 @@ impl Middleware for CorsMiddleware {
         }
         // Resource Timing exposes a cross-origin response's timing phases only with Timing-Allow-Origin
         if crate::server::server_timing::enabled() {
-            res.set_header_shared(&names.timing_allow_origin, validated_origin.to_owned());
+            res.set_header_shared(&names.timing_allow_origin, validated_origin);
         }
 
         if self.allow_private_network_access {
-            res.set_header_shared(&names.allow_private_network, "true".to_owned());
+            res.set_header_shared(&names.allow_private_network, "true");
         }
 
         // `Vary`: the prebuilt value when the response has none, else merged with what is there.
         let vary = match res.get_header("vary") {
             None => prebuilt.vary.clone(),
-            existing => vary_merge::merge_vary_field_value(
+            existing => SharedStr::from(vary_merge::merge_vary_field_value(
                 existing,
                 cors_vary_tokens(self.allow_private_network_access),
-            ),
+            )),
         };
         res.set_header_shared(&names.vary, vary);
     }
@@ -1481,14 +1488,14 @@ mod shared_value_tests {
         HandlerRequest {
             request_id: RequestId::new(),
             method: Method::GET,
-            path: "/pets/{id}".to_string(),
-            handler_name: handler_name.to_string(),
+            path: "/pets/{id}".into(),
+            handler_name: handler_name.to_string().into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,
             headers: headers
                 .iter()
-                .map(|(k, v)| (Arc::from(*k), (*v).to_string()))
+                .map(|(k, v)| (Arc::from(*k), (*v).into()))
                 .collect(),
             cookies: HeaderVec::new(),
             body: None,
@@ -1542,12 +1549,13 @@ mod shared_value_tests {
         assert_eq!(values.allow_methods, "GET, POST");
         assert_eq!(values.allow_headers, "Content-Type, Authorization");
         assert_eq!(
-            values.expose_headers,
+            values.expose_headers.as_ref().map(SharedStr::as_str),
             exposed_header_list(
                 None,
                 &cors.expose_headers,
                 crate::server::server_timing::enabled()
             )
+            .as_deref()
         );
         assert_eq!(cors.prebuilt().vary, "Origin");
         let res = after(
@@ -1603,7 +1611,7 @@ mod shared_value_tests {
         let cors = cors();
         let req = request("get_pet", &[("origin", ORIGIN), ("host", "api.example")]);
         let mut res = HandlerResponse::new(200, HeaderVec::new(), serde_json::json!({}));
-        res.set_header("Vary", "Accept-Encoding".to_string());
+        res.set_header("Vary", "Accept-Encoding");
         cors.after(&req, &mut res, Duration::ZERO);
         assert_eq!(res.get_header("vary"), Some("Accept-Encoding, Origin"));
         cors.after(&req, &mut res, Duration::ZERO);
@@ -1624,7 +1632,7 @@ mod shared_value_tests {
         let mut res = HandlerResponse::new(200, HeaderVec::new(), serde_json::json!({}));
         res.set_header(
             "Access-Control-Expose-Headers",
-            "X-Request-Id, x-total-count".to_string(),
+            "X-Request-Id, x-total-count",
         );
         cors.after(&req, &mut res, Duration::ZERO);
         let exposed = res
@@ -1730,13 +1738,13 @@ mod cors_middleware_tests {
         let (reply_tx, _) = mpsc::channel();
         let mut hv = HeaderVec::new();
         for (k, v) in headers {
-            hv.push((Arc::from(k), v.to_string()));
+            hv.push((Arc::from(k), v.to_string().into()));
         }
         HandlerRequest {
             request_id: RequestId::new(),
             method,
-            path: path.to_string(),
-            handler_name: handler_name.to_string(),
+            path: path.to_string().into(),
+            handler_name: handler_name.to_string().into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,

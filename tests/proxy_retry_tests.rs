@@ -48,12 +48,12 @@ fn flaky_downstream(drops: usize) -> (u16, Arc<AtomicUsize>) {
 fn request(method: http::Method) -> HandlerRequest {
     let (tx, _rx) = may::sync::mpsc::channel();
     let mut headers = HeaderVec::new();
-    headers.push((Arc::from("accept"), "application/json".to_string()));
+    headers.push((Arc::from("accept"), "application/json".into()));
     HandlerRequest {
         request_id: RequestId::new(),
         method,
-        path: "/thing".to_string(),
-        handler_name: "bff".to_string(),
+        path: "/thing".into(),
+        handler_name: "bff".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,

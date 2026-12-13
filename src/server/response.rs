@@ -224,7 +224,7 @@ mod tests {
         fn call(&mut self, _req: Request, res: &mut Response) -> std::io::Result<()> {
             let mut headers: HeaderVec = HeaderVec::new();
             // JSF P2: Use Arc::from for header names
-            headers.push((Arc::from("x-test"), "foo".to_string()));
+            headers.push((Arc::from("x-test"), "foo".into()));
             write_handler_response(res, 201, serde_json::json!({"ok": true}), false, &headers);
             Ok(())
         }
@@ -238,7 +238,7 @@ mod tests {
     impl HttpService for PrefixedContentTypeService {
         fn call(&mut self, _req: Request, res: &mut Response) -> std::io::Result<()> {
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("content-type"), "application/json".to_string()));
+            headers.push((Arc::from("content-type"), "application/json".into()));
             write_handler_response(res, 200, serde_json::json!({"ok": true}), false, &headers);
             Ok(())
         }
@@ -498,7 +498,7 @@ mod tests {
     impl HttpService for DuplicateContentLengthService {
         fn call(&mut self, _req: Request, res: &mut Response) -> std::io::Result<()> {
             let mut headers: HeaderVec = HeaderVec::new();
-            headers.push((Arc::from("content-length"), "999".to_string()));
+            headers.push((Arc::from("content-length"), "999".into()));
             write_handler_response(res, 200, serde_json::json!({"ok": true}), false, &headers);
             Ok(())
         }

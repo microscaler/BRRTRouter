@@ -31,7 +31,7 @@ fn config() -> Config {
 fn param_vec(pairs: &[(String, String)]) -> ParamVec {
     let mut p = ParamVec::new();
     for (k, v) in pairs {
-        p.push((Arc::from(k.as_str()), v.clone()));
+        p.push((Arc::from(k.as_str()), v.clone().into()));
     }
     p
 }

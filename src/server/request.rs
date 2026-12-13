@@ -12,6 +12,7 @@
 
 use crate::dispatcher::HeaderVec;
 use crate::router::ParamVec;
+use crate::shared_str::SharedStr;
 use crate::spec::ParameterStyle;
 use http::Method;
 use may_minihttp::Request;
@@ -158,7 +159,7 @@ pub fn parse_cookies(headers: &HeaderVec) -> HeaderVec {
     let cookie_value = headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
-        .map(|(_, v)| v.as_str());
+        .map(|(_, v)| v);
 
     match cookie_value {
         Some(c) => c
@@ -166,7 +167,11 @@ pub fn parse_cookies(headers: &HeaderVec) -> HeaderVec {
             .filter_map(|pair| {
                 let mut parts = pair.trim().splitn(2, '=');
                 let name = parts.next()?.trim();
-                let value = parts.next().unwrap_or("").trim().to_string();
+                let value = parts.next().unwrap_or("").trim();
+                // A cookie's value is a range of the `cookie` header's own buffer: no copy.
+                // (A cookie without `=` has no text in the header to point at: its value is
+                // copied, and being empty costs nothing.)
+                let value = c.narrow(value).unwrap_or_else(|| SharedStr::from(value));
                 // JSF P2: Use Arc::from for cookie names (O(1) clone)
                 Some((Arc::from(name), value))
             })
@@ -218,7 +223,7 @@ pub fn parse_query_params(path: &str) -> ParamVec {
         // JSF: Use Arc::from for param names (O(1) clone in hot path)
         // Values remain String as they're per-request data
         url::form_urlencoded::parse(query_str.as_bytes())
-            .map(|(k, v)| (Arc::from(k.as_ref()), v.to_string()))
+            .map(|(k, v)| (Arc::from(k.as_ref()), SharedStr::from(v.as_ref())))
             .collect()
     } else {
         ParamVec::new()
@@ -471,7 +476,7 @@ pub fn parse_request<'buf, 'header, 'stream>(
         .map(|h| {
             (
                 super::header_intern::intern_header_name(h.name.as_bytes()),
-                String::from_utf8_lossy(h.value).to_string(),
+                SharedStr::from(String::from_utf8_lossy(h.value).as_ref()),
             )
         })
         .collect();
@@ -646,7 +651,7 @@ mod tests {
     fn test_parse_cookies() {
         let mut h: HeaderVec = HeaderVec::new();
         // JSF P2: Use Arc::from for header names
-        h.push((Arc::from("cookie"), "a=b; c=d".to_string()));
+        h.push((Arc::from("cookie"), "a=b; c=d".into()));
         let cookies = parse_cookies(&h);
         assert_eq!(find_header_param(&cookies, "a"), Some("b"));
         assert_eq!(find_header_param(&cookies, "c"), Some("d"));
@@ -655,7 +660,7 @@ mod tests {
     fn pairs(params: &ParamVec) -> Vec<(String, String)> {
         params
             .iter()
-            .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
+            .map(|(k, v)| (k.as_ref().to_string(), v.to_string()))
             .collect()
     }
 
