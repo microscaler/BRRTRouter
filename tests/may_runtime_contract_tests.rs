@@ -3,7 +3,8 @@
 //!
 //! BRRTRouter builds against `may` 0.3.51 (crates.io `generator` 0.8.13) and holds it below 0.3.52:
 //! see `Cargo.toml` and <https://github.com/microscaler/BRRTRouter/issues/605>. `may` 0.3.52
-//! doubles its default coroutine stack (32 KiB to 64 KiB) and refuses a `Builder::id` that is not a
+//! doubles its default coroutine stack (0x1000 to 0x2000 machine words: 32 KiB to 64 KiB on a
+//! 64-bit target, 16 KiB to 32 KiB on a 32-bit one) and refuses a `Builder::id` that is not a
 //! worker (0.3.51 takes the number modulo the worker count); 0.3.53 adds
 //! `JoinHandle::is_finished` and deprecates `is_done`. Steps 1, 4 and 5 below are the ones to
 //! move when that upgrade is taken.
