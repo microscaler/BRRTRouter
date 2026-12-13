@@ -255,6 +255,12 @@ def _build_for_arch(
     release: bool = True,
 ) -> bool:
     print(f"🔨 Building for {arch_name} ({rust_target})...")
+    # Before rustup: a project without a workspace manifest is reported as that on any machine,
+    # whatever toolchain it has (or lacks).
+    workspace_dir = _workspace_path(project_root)
+    if not (workspace_dir / "Cargo.toml").exists():
+        print(f"❌ Error: Cargo.toml not found in {workspace_dir}", file=sys.stderr)
+        return False
     if not use_cross and not _install_rust_target(rust_target):
         return False
     if target == "workspace":
