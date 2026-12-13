@@ -19,6 +19,7 @@ run where the day differs, and the req/s column can show a large regression, not
 | 17.2 CORS | 115 | 167 | 250 | 10,647 | 28.9 (29.1 before, same run) | 112,000 (113,000 before, same run) | 103 MiB | [#602](https://github.com/microscaler/BRRTRouter/pull/602) |
 | 17.3 after-hook copy | 103 | 155 | 238 | 10,327 | 29.1 (29.0 before, same run) | 130,500 (128,400 before, same run) | 103 MiB | [#603](https://github.com/microscaler/BRRTRouter/pull/603) |
 | 17.4.1 pins, `SharedStr`, migration surface (no change intended) | 103 | 155 | 238 | 10,327 | 27.7 (27.3 before, same run) | 123,900 (122,600 before, same run) | 103 MiB | [#613](https://github.com/microscaler/BRRTRouter/pull/613) |
+| 17.4.2 shared values (breaking), header values in one buffer | 74 | 126 | 209 | 10,019 | 28.1 (28.0 before, same run) | 133,800 (134,600 before, same run; a second run: 134,400 against 134,500) | 96 MiB (103 before) | [#614](https://github.com/microscaler/BRRTRouter/pull/614) |
 
 Each story appends a row.
 
