@@ -3070,7 +3070,7 @@ dependencies = [
 [[package]]
 name = "microscaler-timing"
 version = "0.1.0"
-source = "git+https://github.com/microscaler/microscaler-observability.git?branch=main#9d908cd53fed70b3140820a2a66523fcf48ba478"
+source = "git+https://github.com/microscaler/microscaler-observability.git?branch=main#73b8c2e7aec28bcb6fdea56326c3287907efd690"
 dependencies = [
  "microscaler-timing-macros",
 ]
@@ -3078,7 +3078,7 @@ dependencies = [
 [[package]]
 name = "microscaler-timing-macros"
 version = "0.1.0"
-source = "git+https://github.com/microscaler/microscaler-observability.git?branch=main#9d908cd53fed70b3140820a2a66523fcf48ba478"
+source = "git+https://github.com/microscaler/microscaler-observability.git?branch=main#73b8c2e7aec28bcb6fdea56326c3287907efd690"
 dependencies = [
  "proc-macro2",
  "quote",
