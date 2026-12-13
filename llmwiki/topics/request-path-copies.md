@@ -113,6 +113,20 @@ with requests per second, failures, p50/p99 and the pet store's peak and steady 
 - The request's and the response's header, cookie and parameter values become `SharedStr`
   (`src/shared_str.rs`): a range of a shared `Arc<str>`, 24 bytes, cloned by reference count. The
   vectors keep their shape and their inline capacity, so a header entry stays 40 bytes.
+- Since 17.4.2 the types are in place: values in `HeaderVec` / `ParamVec`, `path`, `handler_name`,
+  `raw_query` and `RouteMatch::handler_name` are `SharedStr`; a typed request's `path_params` /
+  `query_params` are `typed::Params` (the request's own vectors, no maps). Names stay `Arc<str>`:
+  a 48-byte entry costs 528 bytes more per request (the request is copied into the handler's
+  channel), measured.
+- An `Arc<str>` is 16 bytes more than the `String` it replaces, so changing the type alone raises
+  bytes per request. Bytes fall only where a value is *shared*: the route's path pattern and
+  handler name, CORS policy values, cookie values (ranges of the `cookie` header), header values
+  (ranges of one buffer, `shared_header_values` in `src/server/request.rs`).
+- Do not format and then store: `set_header(name, format!(..))` is two allocations. Use
+  `SharedStr::from_fmt(format_args!(..))`, a `&str`, or a `SharedStr` kept from start-up.
+- `tracing` does not take a `SharedStr` by value: `route = %req.path`, not `route = req.path`.
+- Consumers migrate with `scripts/migrate_shared_values.py`; patterns in
+  `docs/MIGRATION_17_4_2_SHARED_VALUES.md`.
 - Delivered as 17.4.1 to 17.4.5 (one PR each, serial). Only 17.4.2 breaks consumers, and only for
   code that builds a pair from a `String` or reads a `String` field by value. Code that uses
   `get_header` / `get_query_param` / `get_path_param` / `get_cookie`, `set_header`, `with_header`,

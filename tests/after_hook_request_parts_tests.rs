@@ -43,9 +43,11 @@ struct Seen {
     has_claims: bool,
 }
 
-fn pairs<'a>(v: impl IntoIterator<Item = &'a (Arc<str>, String)>) -> Vec<(String, String)> {
+fn pairs<'a>(
+    v: impl IntoIterator<Item = &'a (Arc<str>, brrtrouter::SharedStr)>,
+) -> Vec<(String, String)> {
     v.into_iter()
-        .map(|(k, v)| (k.to_string(), v.clone()))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
 }
 
@@ -81,11 +83,11 @@ impl Middleware for Declares {
     fn after(&self, req: &HandlerRequest, _res: &mut HandlerResponse, _latency: Duration) {
         self.seen.lock().unwrap().push(Seen {
             method: req.method.to_string(),
-            handler_name: req.handler_name.clone(),
-            path: req.path.clone(),
+            handler_name: req.handler_name.to_string(),
+            path: req.path.to_string(),
             path_params: pairs(&req.path_params),
             query_params: pairs(&req.query_params),
-            raw_query: req.raw_query.clone(),
+            raw_query: req.raw_query.as_ref().map(ToString::to_string),
             headers: pairs(&req.headers),
             cookies: pairs(&req.cookies),
             has_body: req.body.is_some(),
@@ -141,13 +143,13 @@ fn dispatch_to(dispatcher: &Dispatcher, handler: &str, path: &str) -> HandlerRes
     let to_vec = |items: &[(&str, &str)]| -> HeaderVec {
         items
             .iter()
-            .map(|(k, v)| (Arc::from(*k), (*v).to_string()))
+            .map(|(k, v)| (Arc::from(*k), (*v).into()))
             .collect()
     };
     let params = |items: &[(&str, &str)]| -> ParamVec {
         items
             .iter()
-            .map(|(k, v)| (Arc::from(*k), (*v).to_string()))
+            .map(|(k, v)| (Arc::from(*k), (*v).into()))
             .collect()
     };
     dispatcher
@@ -155,7 +157,7 @@ fn dispatch_to(dispatcher: &Dispatcher, handler: &str, path: &str) -> HandlerRes
             RouteMatch {
                 route: Arc::new(route_meta(handler, path)),
                 path_params: params(&[("id", "42")]),
-                handler_name: handler.to_string(),
+                handler_name: handler.to_string().into(),
                 query_params: params(&[("expand", "tags")]),
             },
             Some(json!({"name": "Bella"})),
@@ -163,7 +165,7 @@ fn dispatch_to(dispatcher: &Dispatcher, handler: &str, path: &str) -> HandlerRes
             to_vec(&COOKIES),
             RequestId::new(),
             Some(json!({"sub": "user_01"})),
-            Some("expand=tags".to_string()),
+            Some("expand=tags".into()),
         )
         .expect("response")
 }

@@ -50,9 +50,11 @@ struct Seen {
     status: u16,
 }
 
-fn pairs<'a>(v: impl IntoIterator<Item = &'a (Arc<str>, String)>) -> Vec<(String, String)> {
+fn pairs<'a>(
+    v: impl IntoIterator<Item = &'a (Arc<str>, brrtrouter::SharedStr)>,
+) -> Vec<(String, String)> {
     v.into_iter()
-        .map(|(k, v)| (k.to_string(), v.clone()))
+        .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect()
 }
 
@@ -85,11 +87,11 @@ impl Middleware for Recorder {
             hook: self.name,
             request_id: req.request_id.to_string(),
             method: req.method.to_string(),
-            path: req.path.clone(),
-            handler_name: req.handler_name.clone(),
+            path: req.path.to_string(),
+            handler_name: req.handler_name.to_string(),
             path_params: pairs(&req.path_params),
             query_params: pairs(&req.query_params),
-            raw_query: req.raw_query.clone(),
+            raw_query: req.raw_query.as_ref().map(ToString::to_string),
             headers: pairs(&req.headers),
             cookies: pairs(&req.cookies),
             body: req.body.clone(),
@@ -135,14 +137,14 @@ fn route_meta(handler: &str, deadline_ms: Option<u64>) -> RouteMeta {
 fn hv(items: &[(&str, &str)]) -> HeaderVec {
     items
         .iter()
-        .map(|(k, v)| (Arc::from(*k), (*v).to_string()))
+        .map(|(k, v)| (Arc::from(*k), (*v).into()))
         .collect()
 }
 
 fn pv(items: &[(&str, &str)]) -> ParamVec {
     items
         .iter()
-        .map(|(k, v)| (Arc::from(*k), (*v).to_string()))
+        .map(|(k, v)| (Arc::from(*k), (*v).into()))
         .collect()
 }
 
@@ -165,7 +167,7 @@ fn dispatch(
     let route_match = RouteMatch {
         route: Arc::new(route_meta(handler, deadline_ms)),
         path_params: pv(&[("id", "42")]),
-        handler_name: handler.to_string(),
+        handler_name: handler.to_string().into(),
         query_params: pv(&[("expand", "tags"), ("limit", "5")]),
     };
     let response = dispatcher.dispatch_with_id(
@@ -175,7 +177,7 @@ fn dispatch(
         hv(&COOKIES),
         id,
         Some(json!({"sub": "user_01"})),
-        Some("expand=tags&limit=5".to_string()),
+        Some("expand=tags&limit=5".into()),
     );
     (id, response)
 }

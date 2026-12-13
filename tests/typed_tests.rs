@@ -42,14 +42,14 @@ impl TryFrom<HandlerRequest> for Req {
 #[test]
 fn test_from_handler_non_string_params() {
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
-    let path_params: ParamVec = smallvec![(Arc::from("id"), "42".to_string())];
-    let query_params: ParamVec = smallvec![(Arc::from("active"), "true".to_string())];
+    let path_params: ParamVec = smallvec![(Arc::from("id"), "42".into())];
+    let query_params: ParamVec = smallvec![(Arc::from("active"), "true".into())];
 
     let req = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
-        path: "/items/42".to_string(),
-        handler_name: "test".to_string(),
+        path: "/items/42".into(),
+        handler_name: "test".into(),
         path_params: path_params,
         query_params: query_params,
         raw_query: None,
@@ -93,14 +93,14 @@ impl TryFrom<HandlerRequest> for HeaderCookieReq {
 fn test_header_cookie_params() {
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     // JSF P2: HeaderVec now uses Arc<str> for keys
-    let headers: HeaderVec = smallvec![(Arc::from("x-token"), "secret".to_string())];
-    let cookies: HeaderVec = smallvec![(Arc::from("session"), "abc123".to_string())];
+    let headers: HeaderVec = smallvec![(Arc::from("x-token"), "secret".into())];
+    let cookies: HeaderVec = smallvec![(Arc::from("session"), "abc123".into())];
 
     let req = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
-        path: "/items".to_string(),
-        handler_name: "test".to_string(),
+        path: "/items".into(),
+        handler_name: "test".into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,
@@ -162,10 +162,7 @@ impl brrtrouter::typed::Handler for SumHandler {
 fn test_spawn_typed_success_and_error() {
     let tx = unsafe { brrtrouter::typed::spawn_typed(SumHandler) };
     let (reply_tx, reply_rx) = mpsc::channel();
-    let q: ParamVec = smallvec![
-        (Arc::from("a"), "2".to_string()),
-        (Arc::from("b"), "3".to_string())
-    ];
+    let q: ParamVec = smallvec![(Arc::from("a"), "2".into()), (Arc::from("b"), "3".into())];
     tx.send(HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
@@ -188,7 +185,7 @@ fn test_spawn_typed_success_and_error() {
     assert_eq!(resp.body["total"], 5);
 
     let (reply_tx, reply_rx) = mpsc::channel();
-    let bad_q: ParamVec = smallvec![(Arc::from("a"), "2".to_string())];
+    let bad_q: ParamVec = smallvec![(Arc::from("a"), "2".into())];
     tx.send(HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
@@ -239,10 +236,7 @@ impl brrtrouter::typed::Handler for HttpJson404Handler {
 fn test_spawn_typed_http_json_status_without_panic() {
     let tx = unsafe { brrtrouter::typed::spawn_typed(HttpJson404Handler) };
     let (reply_tx, reply_rx) = mpsc::channel();
-    let q: ParamVec = smallvec![
-        (Arc::from("a"), "2".to_string()),
-        (Arc::from("b"), "3".to_string())
-    ];
+    let q: ParamVec = smallvec![(Arc::from("a"), "2".into()), (Arc::from("b"), "3".into())];
     tx.send(HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,
@@ -290,10 +284,7 @@ impl brrtrouter::typed::Handler for ClaimsEchoHandler {
 fn test_spawn_typed_preserves_jwt_claims() {
     let tx = unsafe { brrtrouter::typed::spawn_typed(ClaimsEchoHandler) };
     let (reply_tx, reply_rx) = mpsc::channel();
-    let q: ParamVec = smallvec![
-        (Arc::from("a"), "2".to_string()),
-        (Arc::from("b"), "3".to_string())
-    ];
+    let q: ParamVec = smallvec![(Arc::from("a"), "2".into()), (Arc::from("b"), "3".into())];
     tx.send(HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::GET,

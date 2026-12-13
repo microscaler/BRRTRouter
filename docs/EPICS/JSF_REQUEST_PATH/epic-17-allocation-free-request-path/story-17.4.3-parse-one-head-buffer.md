@@ -8,14 +8,14 @@
 **Testing:** [TESTING_STANDARD.md](../TESTING_STANDARD.md)
 
 ## Overview
-`parse_request` and `parse_cookies` make 21 allocations for a ten-header request. With the types of 17.4.2 in place, every value can be a range of one buffer.
+`parse_request` and `parse_cookies` made 21 allocations for a ten-header request. 17.4.2 put the header values in one buffer and made cookie values ranges of the `cookie` header (21 to 9). This story does the rest.
 
 ## Delivery
-- Every header value, the request target and path, header names the interner does not know, cookie names and the decoded query names and values are written once into one buffer per request; each is a `SharedStr` range of it.
+- The request target and path and the decoded query values join the header values in the one buffer per request (`shared_header_values` of 17.4.2 becomes the head buffer); each is a `SharedStr` range of it. Names stay `Arc<str>` (17.4.2 measured a wider entry at 528 bytes more per request): a query or cookie name a route declares is interned at start-up, like the common header names; an undeclared one is still copied.
+- The buffer is gathered on the stack today (1 KiB inline, then the heap). Decide here whether it moves to a scratch kept by the connection, and measure both.
 - The lossy UTF-8 conversion of a header value and the percent-decoding of a query value write their result into the same buffer. The raw query stays the original octets, so the proxy forwards what it received.
-- Cookie values are sub-ranges of the `Cookie` header's value.
 - One copy of the request head, inside BRRTRouter. No change to `may_minihttp`.
-- Target: at most 2 allocations for parse on a request with no body. Prototype with values only: 21 to 10.
+- Target: at most 2 allocations for parse on a request with no body and no undeclared names (9 after 17.4.2).
 
 ## Non-functional requirements
 | ID | Requirement |

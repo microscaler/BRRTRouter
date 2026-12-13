@@ -195,7 +195,7 @@ fn remote_api_key_provider_validates_via_http_fetch() {
     };
 
     let mut ok_headers: HeaderVec = HeaderVec::new();
-    ok_headers.push((Arc::from("x-api-key"), "validkey".to_string()));
+    ok_headers.push((Arc::from("x-api-key"), "validkey".into()));
     let ok_req = SecurityRequest {
         headers: &ok_headers,
         query: &ParamVec::new(),
@@ -204,7 +204,7 @@ fn remote_api_key_provider_validates_via_http_fetch() {
     assert!(provider.validate(&scheme, &[], &ok_req));
 
     let mut bad_headers: HeaderVec = HeaderVec::new();
-    bad_headers.push((Arc::from("x-api-key"), "wrong".to_string()));
+    bad_headers.push((Arc::from("x-api-key"), "wrong".into()));
     let bad_req = SecurityRequest {
         headers: &bad_headers,
         query: &ParamVec::new(),
@@ -279,7 +279,7 @@ fn jwks_bearer_provider_loads_keys_via_http_fetch() {
     let token = jsonwebtoken::encode(&header, &claims, &EncodingKey::from_secret(secret)).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),

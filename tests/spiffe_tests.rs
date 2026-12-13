@@ -391,7 +391,7 @@ fn test_spiffe_id_format_validation() {
         // Use signed token for valid IDs (signature verification is required)
         let token = make_signed_spiffe_jwt_for_test(spiffe_id, "api.example.com", 3600);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -437,7 +437,7 @@ fn test_spiffe_id_format_validation() {
         let token = format!("{header_b64}.{payload_b64}.signature");
 
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -513,7 +513,7 @@ fn test_extract_trust_domain() {
         // Use signed token for valid trust domains (matching the JWKS kid)
         let token = make_signed_spiffe_jwt(secret, spiffe_id, "api.example.com", kid, 3600);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -532,7 +532,7 @@ fn test_extract_trust_domain() {
     let invalid_spiffe_id = "spiffe://untrusted.com/api/users";
     let token = make_spiffe_jwt(invalid_spiffe_id, "api.example.com", 3600, 0);
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -564,7 +564,7 @@ fn test_spiffe_validation_valid_svid() {
         make_signed_spiffe_jwt_for_test("spiffe://example.com/api/users", "api.example.com", 3600);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -635,7 +635,7 @@ fn test_spiffe_validation_invalid_spiffe_id() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -669,7 +669,7 @@ fn test_spiffe_validation_trust_domain_whitelist() {
     );
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -701,7 +701,7 @@ fn test_spiffe_validation_empty_trust_domains() {
     );
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -732,7 +732,7 @@ fn test_spiffe_validation_audience_string() {
         make_signed_spiffe_jwt_for_test("spiffe://example.com/api/users", "api.example.com", 3600);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -749,7 +749,7 @@ fn test_spiffe_validation_audience_string() {
         make_signed_spiffe_jwt_for_test("spiffe://example.com/api/users", "wrong-audience", 3600);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -783,7 +783,7 @@ fn test_spiffe_validation_audience_array() {
     );
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -803,7 +803,7 @@ fn test_spiffe_validation_audience_array() {
     );
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -830,7 +830,7 @@ fn test_spiffe_validation_empty_audiences() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "any-audience", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -859,7 +859,7 @@ fn test_spiffe_validation_expired_token() {
     let token = make_expired_spiffe_jwt("spiffe://example.com/api/users", "api.example.com");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -904,7 +904,7 @@ fn test_spiffe_validation_missing_sub_claim() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -946,7 +946,7 @@ fn test_spiffe_validation_missing_exp_claim() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -975,7 +975,7 @@ fn test_spiffe_validation_wrong_scheme() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -995,7 +995,7 @@ fn test_spiffe_extract_spiffe_id() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1025,7 +1025,7 @@ fn test_spiffe_extract_claims() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1109,7 +1109,7 @@ fn test_spiffe_cookie_extraction() {
 
     // Token in cookie, not header
     let mut cookies: HeaderVec = HeaderVec::new();
-    cookies.push((Arc::from("spiffe_token"), token));
+    cookies.push((Arc::from("spiffe_token"), token.into()));
 
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
@@ -1186,7 +1186,7 @@ fn test_spiffe_leeway_configuration() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1213,10 +1213,7 @@ fn test_spiffe_malformed_jwt() {
 
     // Malformed JWT (not 3 parts)
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((
-        Arc::from("authorization"),
-        "Bearer invalid.token".to_string(),
-    ));
+    headers.push((Arc::from("authorization"), "Bearer invalid.token".into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1245,7 +1242,7 @@ fn test_spiffe_invalid_base64_payload() {
     let mut headers: HeaderVec = HeaderVec::new();
     headers.push((
         Arc::from("authorization"),
-        "Bearer header.invalid-base64!.signature".to_string(),
+        "Bearer header.invalid-base64!.signature".into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -1279,7 +1276,7 @@ fn test_spiffe_invalid_json_payload() {
     let mut headers: HeaderVec = HeaderVec::new();
     headers.push((
         Arc::from("authorization"),
-        format!("Bearer {header_b64}.{invalid_json_b64}.signature"),
+        format!("Bearer {header_b64}.{invalid_json_b64}.signature").into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -1314,7 +1311,7 @@ fn test_spiffe_multiple_trust_domains() {
         let token = make_signed_spiffe_jwt_for_test(&spiffe_id, "api.example.com", 3600);
 
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -1391,7 +1388,7 @@ fn test_spiffe_jwks_signature_verification() {
     // Trigger JWKS fetch by calling validate (which calls refresh_jwks_if_needed)
     // First validation will do blocking refresh if cache is empty
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1447,7 +1444,7 @@ fn test_spiffe_jwks_invalid_signature() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1514,7 +1511,7 @@ fn test_spiffe_jwks_missing_key_id() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1565,7 +1562,7 @@ fn test_spiffe_jwks_key_not_found() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1628,7 +1625,7 @@ fn test_spiffe_jwks_algorithm_mismatch() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1664,7 +1661,7 @@ fn test_spiffe_jwks_malformed_json() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1704,7 +1701,7 @@ fn test_spiffe_jwks_empty_keys_array() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1744,7 +1741,7 @@ fn test_spiffe_jwks_missing_keys_field() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1786,7 +1783,7 @@ fn test_spiffe_jwks_invalid_key_base64() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1839,7 +1836,7 @@ fn test_spiffe_jwks_multiple_keys_wrong_kid() {
     thread::sleep(Duration::from_millis(200));
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -1909,7 +1906,7 @@ fn test_spiffe_jwks_token_tampered_claims() {
         let mut headers: HeaderVec = HeaderVec::new();
         headers.push((
             Arc::from("authorization"),
-            format!("Bearer {tampered_token}"),
+            format!("Bearer {tampered_token}").into(),
         ));
         let req = SecurityRequest {
             headers: &headers,
@@ -1942,7 +1939,7 @@ fn test_spiffe_jwks_without_jwks_url() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2017,7 +2014,10 @@ fn test_spiffe_jwks_cache_refresh() {
     );
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token1}")));
+    headers.push((
+        Arc::from("authorization"),
+        format!("Bearer {token1}").into(),
+    ));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2035,7 +2035,10 @@ fn test_spiffe_jwks_cache_refresh() {
 
     // Token should still work (cache refresh should happen in background)
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token1}")));
+    headers.push((
+        Arc::from("authorization"),
+        format!("Bearer {token1}").into(),
+    ));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2141,7 +2144,7 @@ fn test_spiffe_get_key_for_no_jwks_configured() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2177,7 +2180,7 @@ fn test_spiffe_refresh_jwks_if_needed_no_jwks_configured() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2231,7 +2234,7 @@ fn test_spiffe_extract_token_from_cookie() {
 
     // Put token in cookie instead of Authorization header
     let mut cookies: HeaderVec = HeaderVec::new();
-    cookies.push((Arc::from("spiffe_token"), token));
+    cookies.push((Arc::from("spiffe_token"), token.into()));
 
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
@@ -2280,10 +2283,13 @@ fn test_spiffe_extract_token_prefers_header_over_cookie() {
     // Put valid token in header, also put it in cookie (both valid)
     // This tests that header is checked first
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {valid_token}")));
+    headers.push((
+        Arc::from("authorization"),
+        format!("Bearer {valid_token}").into(),
+    ));
 
     let mut cookies: HeaderVec = HeaderVec::new();
-    cookies.push((Arc::from("spiffe_token"), valid_token));
+    cookies.push((Arc::from("spiffe_token"), valid_token.into()));
 
     let req = SecurityRequest {
         headers: &headers,
@@ -2330,7 +2336,7 @@ fn test_spiffe_extract_token_cookie_fallback() {
 
     // Put token in cookie only (no header)
     let mut cookies: HeaderVec = HeaderVec::new();
-    cookies.push((Arc::from("spiffe_token"), token));
+    cookies.push((Arc::from("spiffe_token"), token.into()));
 
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
@@ -2362,7 +2368,7 @@ fn test_spiffe_extract_token_no_cookie_name() {
 
     // Put token in cookie only (no header, no cookie_name configured)
     let mut cookies: HeaderVec = HeaderVec::new();
-    cookies.push((Arc::from("spiffe_token"), token));
+    cookies.push((Arc::from("spiffe_token"), token.into()));
 
     let req = SecurityRequest {
         headers: &HeaderVec::new(),
@@ -2415,7 +2421,10 @@ fn test_spiffe_leeway_configuration_edge_cases() {
         make_signed_spiffe_jwt_for_test("spiffe://example.com/api/users", "api.example.com", 3600);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token1}")));
+    headers.push((
+        Arc::from("authorization"),
+        format!("Bearer {token1}").into(),
+    ));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2446,7 +2455,7 @@ fn test_spiffe_get_key_for_cache_read_error() {
     let token = make_spiffe_jwt("spiffe://example.com/api/users", "api.example.com", 3600, 0);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2480,7 +2489,7 @@ fn test_spiffe_refresh_jwks_if_needed_early_return() {
         make_signed_spiffe_jwt_for_test("spiffe://example.com/api/users", "api.example.com", 3600);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2513,7 +2522,7 @@ fn test_spiffe_parse_jwt_claims_invalid_format() {
     let mut headers: HeaderVec = HeaderVec::new();
     headers.push((
         Arc::from("authorization"),
-        format!("Bearer {invalid_token}"),
+        format!("Bearer {invalid_token}").into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -2546,7 +2555,7 @@ fn test_spiffe_parse_jwt_claims_invalid_base64() {
     let mut headers: HeaderVec = HeaderVec::new();
     headers.push((
         Arc::from("authorization"),
-        format!("Bearer {invalid_token}"),
+        format!("Bearer {invalid_token}").into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -2583,7 +2592,7 @@ fn test_spiffe_parse_jwt_claims_invalid_json() {
     let mut headers: HeaderVec = HeaderVec::new();
     headers.push((
         Arc::from("authorization"),
-        format!("Bearer {invalid_token}"),
+        format!("Bearer {invalid_token}").into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -2621,7 +2630,7 @@ fn test_spiffe_id_trust_domain_leading_trailing_dots() {
     for spiffe_id in invalid_ids {
         let token = make_spiffe_jwt(spiffe_id, "api.example.com", 3600, 0);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -2673,7 +2682,7 @@ fn test_spiffe_id_path_special_characters() {
     for spiffe_id in valid_paths {
         let token = make_signed_spiffe_jwt_for_test(spiffe_id, "api.example.com", 3600);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -2718,7 +2727,7 @@ fn test_spiffe_trust_domain_case_sensitivity() {
     let token =
         make_signed_spiffe_jwt_for_test("spiffe://example.com/path", "api.example.com", 3600);
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2734,7 +2743,10 @@ fn test_spiffe_trust_domain_case_sensitivity() {
     let token2 =
         make_signed_spiffe_jwt_for_test("spiffe://Example.com/path", "api.example.com", 3600);
     let mut headers2: HeaderVec = HeaderVec::new();
-    headers2.push((Arc::from("authorization"), format!("Bearer {token2}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {token2}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -2761,7 +2773,7 @@ fn test_spiffe_trust_domain_subdomain_confusion() {
     // Subdomain should fail
     let token = make_spiffe_jwt("spiffe://sub.example.com/path", "api.example.com", 3600, 0);
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2806,7 +2818,7 @@ fn test_spiffe_audience_empty_array() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2881,7 +2893,7 @@ fn test_spiffe_audience_array_with_non_strings() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -2905,7 +2917,10 @@ fn test_spiffe_audience_array_with_non_strings() {
     let token2 = jsonwebtoken::encode(&header, &claims2, &encoding_key).unwrap();
 
     let mut headers2: HeaderVec = HeaderVec::new();
-    headers2.push((Arc::from("authorization"), format!("Bearer {token2}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {token2}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -2968,7 +2983,7 @@ fn test_spiffe_audience_as_object() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3032,7 +3047,7 @@ fn test_spiffe_audience_as_number() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3096,7 +3111,7 @@ fn test_spiffe_audience_as_boolean() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3160,7 +3175,7 @@ fn test_spiffe_audience_as_null() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3225,7 +3240,7 @@ fn test_spiffe_audience_missing_with_valid_signature() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3292,7 +3307,7 @@ fn test_spiffe_signature_verification_with_disabled_audience_validation() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3340,7 +3355,7 @@ fn test_spiffe_sub_claim_non_string() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3386,7 +3401,7 @@ fn test_spiffe_exp_claim_non_numeric() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3427,7 +3442,7 @@ fn test_spiffe_exp_claim_negative() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3491,7 +3506,7 @@ fn test_spiffe_exp_boundary_exact() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3556,7 +3571,7 @@ fn test_spiffe_exp_boundary_leeway() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3581,7 +3596,10 @@ fn test_spiffe_exp_boundary_leeway() {
     let token2 = jsonwebtoken::encode(&header, &claims2, &encoding_key2).unwrap();
 
     let mut headers2: HeaderVec = HeaderVec::new();
-    headers2.push((Arc::from("authorization"), format!("Bearer {token2}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {token2}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -3626,7 +3644,7 @@ fn test_spiffe_sub_empty_string() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3664,7 +3682,7 @@ fn test_spiffe_id_very_long_trust_domain() {
     // could cause performance issues)
     let token = make_spiffe_jwt(&spiffe_id, "api.example.com", 3600, 0);
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3711,7 +3729,7 @@ fn test_spiffe_id_very_long_path() {
 
     let token = make_signed_spiffe_jwt_for_test(&spiffe_id, "api.example.com", 3600);
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3748,7 +3766,7 @@ fn test_spiffe_trust_domain_consecutive_dots() {
     for spiffe_id in invalid_ids {
         let token = make_spiffe_jwt(spiffe_id, "api.example.com", 3600, 0);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -3799,7 +3817,7 @@ fn test_spiffe_leeway_integer_overflow() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -3847,7 +3865,7 @@ fn test_spiffe_authorization_header_case_insensitive() {
 
     for header_name in header_casings {
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from(header_name), format!("Bearer {token}")));
+        headers.push((Arc::from(header_name), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -3894,7 +3912,7 @@ fn test_spiffe_bearer_token_whitespace_handling() {
         let header_value = header_value_template.replace("{token}", &token);
         let header_value_for_assert = header_value.clone();
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), header_value));
+        headers.push((Arc::from("authorization"), header_value.into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -3935,10 +3953,13 @@ fn test_spiffe_multiple_authorization_headers() {
 
     // Test with multiple headers - first should win (SecurityRequest::get_header uses find())
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {valid_token}")));
     headers.push((
         Arc::from("authorization"),
-        format!("Bearer {invalid_token}"),
+        format!("Bearer {valid_token}").into(),
+    ));
+    headers.push((
+        Arc::from("authorization"),
+        format!("Bearer {invalid_token}").into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -3956,9 +3977,12 @@ fn test_spiffe_multiple_authorization_headers() {
     let mut headers2: HeaderVec = HeaderVec::new();
     headers2.push((
         Arc::from("authorization"),
-        format!("Bearer {invalid_token}"),
+        format!("Bearer {invalid_token}").into(),
     ));
-    headers2.push((Arc::from("authorization"), format!("Bearer {valid_token}")));
+    headers2.push((
+        Arc::from("authorization"),
+        format!("Bearer {valid_token}").into(),
+    ));
     let req2 = SecurityRequest {
         headers: &headers2,
         query: &ParamVec::new(),
@@ -4002,7 +4026,7 @@ fn test_spiffe_bearer_prefix_case_sensitivity() {
         let header_value = header_value_template.replace("{token}", &token);
         let header_value_for_assert = header_value.clone();
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), header_value));
+        headers.push((Arc::from("authorization"), header_value.into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -4037,7 +4061,7 @@ fn test_spiffe_empty_bearer_token() {
     // Bug: When Authorization header is exactly "Bearer " (7 chars, no token),
     // the token extraction would return Some("") which could allow authentication bypass
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), "Bearer ".to_string()));
+    headers.push((Arc::from("authorization"), "Bearer ".into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4056,7 +4080,7 @@ fn test_spiffe_empty_bearer_token() {
 
     // Just "Bearer" without space
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), "Bearer".to_string()));
+    headers.push((Arc::from("authorization"), "Bearer".into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4090,7 +4114,7 @@ fn test_spiffe_trust_domain_exact_match_required() {
     for spiffe_id in exact_matches {
         let token = make_signed_spiffe_jwt_for_test(spiffe_id, "api.example.com", 3600);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -4113,7 +4137,7 @@ fn test_spiffe_trust_domain_exact_match_required() {
     for spiffe_id in non_matches {
         let token = make_spiffe_jwt(spiffe_id, "api.example.com", 3600, 0);
         let mut headers: HeaderVec = HeaderVec::new();
-        headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+        headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
         let req = SecurityRequest {
             headers: &headers,
             query: &ParamVec::new(),
@@ -4150,7 +4174,7 @@ fn test_spiffe_jwt_extra_parts() {
     let mut headers: HeaderVec = HeaderVec::new();
     headers.push((
         Arc::from("authorization"),
-        format!("Bearer {invalid_token}"),
+        format!("Bearer {invalid_token}").into(),
     ));
     let req = SecurityRequest {
         headers: &headers,
@@ -4198,7 +4222,7 @@ fn test_spiffe_exp_claim_float() {
     let token = format!("{header_b64}.{payload_b64}.signature");
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4267,7 +4291,7 @@ fn test_spiffe_token_revocation() {
     let token = jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap();
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),
@@ -4328,7 +4352,7 @@ fn test_spiffe_token_revocation_no_jti() {
         make_signed_spiffe_jwt_for_test("spiffe://example.com/path", "api.example.com", 3600);
 
     let mut headers: HeaderVec = HeaderVec::new();
-    headers.push((Arc::from("authorization"), format!("Bearer {token}")));
+    headers.push((Arc::from("authorization"), format!("Bearer {token}").into()));
     let req = SecurityRequest {
         headers: &headers,
         query: &ParamVec::new(),

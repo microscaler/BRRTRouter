@@ -335,7 +335,10 @@ impl RadixNode {
                 // JSF Optimization (P0): Arc::clone() is O(1) atomic increment
                 // vs O(n) string copy for param names.
                 // Story 10.3: pct-decode path segments (RFC 3986; `+` ≠ space).
-                params.push((Arc::clone(param_name), super::decode_path_segment(segment)));
+                params.push((
+                    Arc::clone(param_name),
+                    super::path_segment::decode_path_segment_shared(segment),
+                ));
                 if let Some(route) = param_child.search(segments, method, params) {
                     return Some(route);
                 }

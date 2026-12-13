@@ -56,8 +56,8 @@ fn request(
     HandlerRequest {
         request_id: RequestId::new(),
         method: Method::GET,
-        path: "/probe".to_string(),
-        handler_name: handler_name.to_string(),
+        path: "/probe".into(),
+        handler_name: handler_name.to_string().into(),
         path_params: ParamVec::new(),
         query_params: ParamVec::new(),
         raw_query: None,

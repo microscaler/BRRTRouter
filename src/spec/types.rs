@@ -283,10 +283,15 @@ impl RouteMeta {
     /// Returns the first content type defined for the given status code
     /// (typically `application/json`).
     pub fn content_type_for(&self, status: u16) -> Option<String> {
+        self.content_type_str_for(status).map(str::to_owned)
+    }
+
+    /// [`Self::content_type_for`] without the copy: the content type as the route holds it.
+    pub fn content_type_str_for(&self, status: u16) -> Option<&str> {
         self.responses
             .get(&status)
             .and_then(|m| m.keys().next())
-            .cloned()
+            .map(String::as_str)
     }
 
     /// True when codegen should emit `HttpJson<Response>` for this operation.

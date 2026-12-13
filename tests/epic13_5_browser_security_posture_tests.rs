@@ -47,10 +47,7 @@ fn epic13_5_p2_builder_secure_defaults() {
 #[test]
 fn epic13_5_n3_malformed_cookie_no_panic() {
     let mut headers = HeaderVec::new();
-    headers.push((
-        Arc::from("cookie"),
-        ";;;=;;bad\nname=value;=only".to_string(),
-    ));
+    headers.push((Arc::from("cookie"), ";;;=;;bad\nname=value;=only".into()));
     let cookies = parse_cookies(&headers);
     // Must not panic; may yield partial pairs.
     let _ = cookies.len();

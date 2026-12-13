@@ -146,7 +146,7 @@ fn a_proxied_call_and_a_fetch_are_one_trace_across_two_services() {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("traceparent"))
         {
-            SEEN.lock().unwrap().push(tp.clone());
+            SEEN.lock().unwrap().push(tp.to_string());
         }
         req.reply(HandlerResponse::json(200, serde_json::json!({"ok": true})));
     });

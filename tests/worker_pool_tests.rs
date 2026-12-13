@@ -113,8 +113,8 @@ fn test_worker_pool_shed_mode() {
         let req = HandlerRequest {
             request_id: RequestId::new(),
             method: Method::GET,
-            path: "/test".to_string(),
-            handler_name: "slow_handler".to_string(),
+            path: "/test".into(),
+            handler_name: "slow_handler".into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,
@@ -213,8 +213,8 @@ fn test_worker_pool_block_mode() {
         let req = HandlerRequest {
             request_id: RequestId::new(),
             method: Method::GET,
-            path: "/test".to_string(),
-            handler_name: "fast_handler".to_string(),
+            path: "/test".into(),
+            handler_name: "fast_handler".into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,
@@ -291,8 +291,8 @@ fn test_worker_pool_metrics() {
         let req = HandlerRequest {
             request_id: RequestId::new(),
             method: Method::GET,
-            path: "/test".to_string(),
-            handler_name: "metrics_handler".to_string(),
+            path: "/test".into(),
+            handler_name: "metrics_handler".into(),
             path_params: ParamVec::new(),
             query_params: ParamVec::new(),
             raw_query: None,

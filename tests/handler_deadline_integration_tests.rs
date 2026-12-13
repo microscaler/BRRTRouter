@@ -46,7 +46,7 @@ fn route_meta(handler: &str, deadline_ms: Option<u64>) -> RouteMeta {
 }
 
 fn route_match(meta: RouteMeta) -> RouteMatch {
-    let handler_name = meta.handler_name.to_string();
+    let handler_name = brrtrouter::SharedStr::from(&meta.handler_name);
     RouteMatch {
         route: Arc::new(meta),
         path_params: Default::default(),

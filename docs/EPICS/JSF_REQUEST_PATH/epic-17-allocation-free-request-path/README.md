@@ -60,10 +60,10 @@ Work is serialised (one agent, one PR at a time); "‖" marks stories with no de
 | 17.2 | CORS response headers without per-request allocation | 1 | done: CORS 20 to 6; the target of 2 moves to 17.4 | [#592](https://github.com/microscaler/BRRTRouter/issues/592) |
 | 17.3 | No request copy for the after hooks | 1 | done: copy 16 to 4; 0 needs a shared request head (17.4) | [#593](https://github.com/microscaler/BRRTRouter/issues/593) |
 | 17.4 | Parse without owned strings per header (parent of 17.4.1 to 17.4.5) | 2 | in progress | [#594](https://github.com/microscaler/BRRTRouter/issues/594) |
-| 17.4.1 | Parse pin tests, `SharedStr` and the migration surface | 2 | in review | [#608](https://github.com/microscaler/BRRTRouter/issues/608) |
-| 17.4.2 | Shared values in `HeaderVec` and `ParamVec` (the one breaking change) | 2 | todo, gated on 17.4.1 | [#609](https://github.com/microscaler/BRRTRouter/issues/609) |
-| 17.4.3 | Parse into one request-head buffer | 2 | todo | [#610](https://github.com/microscaler/BRRTRouter/issues/610) |
-| 17.4.4 | Response header values shared (CORS, `Server-Timing`) | 2 | todo | [#611](https://github.com/microscaler/BRRTRouter/issues/611) |
+| 17.4.1 | Parse pin tests, `SharedStr` and the migration surface | 2 | done: no count moved | [#608](https://github.com/microscaler/BRRTRouter/issues/608) |
+| 17.4.2 | Shared values in `HeaderVec` and `ParamVec` (the one breaking change) | 2 | in review: 103 to 74 | [#609](https://github.com/microscaler/BRRTRouter/issues/609) |
+| 17.4.3 | The rest of parse in the head buffer (header values went with 17.4.2) | 2 | todo | [#610](https://github.com/microscaler/BRRTRouter/issues/610) |
+| 17.4.4 | The remaining response header values shared (CORS lists went with 17.4.2) | 2 | todo | [#611](https://github.com/microscaler/BRRTRouter/issues/611) |
 | 17.4.5 | The after hooks share the request head | 2 | todo | [#612](https://github.com/microscaler/BRRTRouter/issues/612) |
 | 17.5 | Dispatch: reuse the reply channel and the handler wrapper | 2 | todo | [#595](https://github.com/microscaler/BRRTRouter/issues/595) |
 | 17.6 | Trace context, redaction, request id and Server-Timing on the stack | 2 | todo | [#596](https://github.com/microscaler/BRRTRouter/issues/596) |

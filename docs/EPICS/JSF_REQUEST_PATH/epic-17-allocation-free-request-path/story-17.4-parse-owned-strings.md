@@ -27,12 +27,12 @@ Delivered as serial pull requests off `main`, one at a time, each merged before 
 | ID | Title | Breaking | `get_pet` after (off / OTLP / JSON log) | Issue |
 |----|-------|----------|------------------------------------------|-------|
 | [17.4.1](story-17.4.1-pin-tests-and-migration-surface.md) | Parse pin tests, `SharedStr` and the migration surface | no | 103 / 155 / 238 (unchanged) | [#608](https://github.com/microscaler/BRRTRouter/issues/608) |
-| [17.4.2](story-17.4.2-shared-value-types.md) | Shared values in `HeaderVec` and `ParamVec` | **yes, the only one** | must not rise | [#609](https://github.com/microscaler/BRRTRouter/issues/609) |
-| [17.4.3](story-17.4.3-parse-one-head-buffer.md) | Parse into one request-head buffer | no | parse 21 to 2: about 84 / 136 / 219 | [#610](https://github.com/microscaler/BRRTRouter/issues/610) |
-| [17.4.4](story-17.4.4-response-values-shared.md) | Response header values shared | no | CORS 6 to at most 2: about 78 / 130 / 213 | [#611](https://github.com/microscaler/BRRTRouter/issues/611) |
-| [17.4.5](story-17.4.5-after-hooks-share-the-head.md) | The after hooks share the request head | no | copy 4 to 0 and the typed wrapper's two strings: about 70 / 122 / 205 | [#612](https://github.com/microscaler/BRRTRouter/issues/612) |
+| [17.4.2](story-17.4.2-shared-value-types.md) | Shared values in `HeaderVec` and `ParamVec`; header values in one buffer | **yes, the only one** | 74 / 126 / 209 (measured) | [#609](https://github.com/microscaler/BRRTRouter/issues/609) |
+| [17.4.3](story-17.4.3-parse-one-head-buffer.md) | The rest of parse in the head buffer (target, path, names, query values) | no | parse 9 to 2: about 67 / 119 / 202 | [#610](https://github.com/microscaler/BRRTRouter/issues/610) |
+| [17.4.4](story-17.4.4-response-values-shared.md) | The remaining response header values shared | no | the origin, the content type, `Server-Timing`: about 63 / 115 / 198 | [#611](https://github.com/microscaler/BRRTRouter/issues/611) |
+| [17.4.5](story-17.4.5-after-hooks-share-the-head.md) | The after hooks share the request head | no | whatever the copy still allocates, to 0 (measure first: most of it went with 17.4.2) | [#612](https://github.com/microscaler/BRRTRouter/issues/612) |
 
-The figures after 17.4.2 are projections from the prototype (79 measured with parse at 10 of its 21; the rest of parse is by reading the code); each sub-story replaces its row with what it measures.
+The figures after 17.4.2 are projections by reading the code; each sub-story replaces its row with what it measures. 17.4.2 went further than planned (103 to 74, where "must not rise" was the bar): the typed layer stopped building two maps per request, and holding the bytes line needed the header values in one buffer already (see its story file).
 
 Why this order: the pins and the migration surface come first, so consumers can move before anything changes. The break comes second because every gain needs the types, but it carries no behaviour change, which keeps it small and reviewable; it starts only if 17.4.1's gate is met. The three after it are internal and each lowers the budget. Consumers change code for 17.4.2 only.
 

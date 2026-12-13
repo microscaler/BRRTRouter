@@ -594,3 +594,18 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
   down (10,319 to 10,161), throughput and latency within noise, peak RSS 6 to 8 % lower. The head must be assembled
   in a buffer kept between requests and copied once; assembling it in a fresh `String` first raises the bytes.
 - [`topics/request-path-copies.md`](./topics/request-path-copies.md#story-174-shared-values).
+
+## [2026-12-13] change | Story 17.4.2: shared values, the one breaking change (#614)
+- `HeaderVec` / `ParamVec` values, `HandlerRequest::path` / `handler_name` / `raw_query`, `RouteMatch::handler_name`
+  and `TypedHandlerRequest::path` / `handler_name` are `SharedStr`; `TypedHandlerRequest::path_params` /
+  `query_params` are `typed::Params` (the request's own vectors, no maps). Names stay `Arc<str>` (a 48-byte entry
+  measured 528 bytes more per request). No template changed; the generated pet store builds untouched.
+- `get_pet` 103 / 155 / 238 to 74 / 126 / 209, 10,327 bytes to 10,019 (Linux). Budget lowered.
+- The type change alone raised bytes (an `Arc<str>` is 16 bytes more than a `String`), so the header values of a
+  request went into one buffer in the same PR (`shared_header_values`, the header-value part of 17.4.3), and cookie
+  values, CORS policy values and the route's names are shared.
+- Throughput: medians -1.0 to +0.1 % over two Goose runs (39 round pairs, no failures); peak RSS 7 % lower.
+- Consumers: [`docs/MIGRATION_17_4_2_SHARED_VALUES.md`](../docs/MIGRATION_17_4_2_SHARED_VALUES.md) and
+  `scripts/migrate_shared_values.py`. Sesame-IDAM: 508 places by the script, 11 lines by hand. `tracing` does not
+  take a `SharedStr` by value (`route = %req.path`). The next release is a minor one.
+- [`topics/request-path-copies.md`](./topics/request-path-copies.md#story-174-shared-values).

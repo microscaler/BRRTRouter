@@ -73,7 +73,7 @@ fn corpus_by_id() -> BTreeMap<String, Vector> {
 fn param_vec(pairs: &[(String, String)]) -> ParamVec {
     let mut params = ParamVec::new();
     for (k, v) in pairs {
-        params.push((Arc::from(k.as_str()), v.clone()));
+        params.push((Arc::from(k.as_str()), v.clone().into()));
     }
     params
 }
@@ -81,7 +81,7 @@ fn param_vec(pairs: &[(String, String)]) -> ParamVec {
 fn pairs_from_param_vec(params: &ParamVec) -> Vec<(String, String)> {
     params
         .iter()
-        .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
+        .map(|(k, v)| (k.as_ref().to_string(), v.to_string()))
         .collect()
 }
 

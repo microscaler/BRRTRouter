@@ -12,10 +12,12 @@
 
 use crate::dispatcher::HeaderVec;
 use crate::router::ParamVec;
+use crate::shared_str::SharedStr;
 use crate::spec::ParameterStyle;
 use http::Method;
 use may_minihttp::Request;
 use serde_json::{Map, Number, Value};
+use smallvec::SmallVec;
 use std::io::Read;
 use std::sync::Arc;
 use tracing::debug;
@@ -152,13 +154,51 @@ pub fn render_prometheus(out: &mut String) {
     }
 }
 
+/// Bytes of header values [`shared_header_values`] gathers on the stack before it would spill to
+/// the heap (the values of a usual request are a few hundred bytes).
+const HEADER_VALUES_INLINE: usize = 1024;
+
+/// The request's headers, their values as ranges of one buffer: one allocation for all the
+/// values instead of one each.
+///
+/// Names are interned ([`super::header_intern::intern_header_name`]: a shared `Arc<str>` for the
+/// common names, a lower-cased copy otherwise). A value that is not UTF-8 is converted lossily
+/// (U+FFFD for each invalid sequence), as before.
+fn shared_header_values<'a>(raw: impl Iterator<Item = (&'a str, &'a [u8])> + Clone) -> HeaderVec {
+    let mut text: SmallVec<[u8; HEADER_VALUES_INLINE]> = SmallVec::new();
+    let mut ends: SmallVec<[usize; crate::dispatcher::MAX_INLINE_HEADERS]> = SmallVec::new();
+    for (_, value) in raw.clone() {
+        text.extend_from_slice(String::from_utf8_lossy(value).as_bytes());
+        ends.push(text.len());
+    }
+    // Whole `str`s were appended, so `text` is UTF-8; were it not, each value is copied instead.
+    let buffer: Option<Arc<str>> = match std::str::from_utf8(&text) {
+        Ok(all) if !all.is_empty() => Some(Arc::from(all)),
+        _ => None,
+    };
+    let mut start = 0;
+    raw.zip(ends)
+        .map(|((name, raw_value), end)| {
+            let value = buffer
+                .as_ref()
+                .and_then(|b| SharedStr::slice(b, start..end))
+                .unwrap_or_else(|| SharedStr::from(String::from_utf8_lossy(raw_value).as_ref()));
+            start = end;
+            (
+                super::header_intern::intern_header_name(name.as_bytes()),
+                value,
+            )
+        })
+        .collect()
+}
+
 /// Extract cookies from headers, returning a stack-allocated SmallVec
 pub fn parse_cookies(headers: &HeaderVec) -> HeaderVec {
     // Find cookie header using linear search (efficient for small collections)
     let cookie_value = headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("cookie"))
-        .map(|(_, v)| v.as_str());
+        .map(|(_, v)| v);
 
     match cookie_value {
         Some(c) => c
@@ -166,7 +206,11 @@ pub fn parse_cookies(headers: &HeaderVec) -> HeaderVec {
             .filter_map(|pair| {
                 let mut parts = pair.trim().splitn(2, '=');
                 let name = parts.next()?.trim();
-                let value = parts.next().unwrap_or("").trim().to_string();
+                let value = parts.next().unwrap_or("").trim();
+                // A cookie's value is a range of the `cookie` header's own buffer: no copy.
+                // (A cookie without `=` has no text in the header to point at: its value is
+                // copied, and being empty costs nothing.)
+                let value = c.narrow(value).unwrap_or_else(|| SharedStr::from(value));
                 // JSF P2: Use Arc::from for cookie names (O(1) clone)
                 Some((Arc::from(name), value))
             })
@@ -218,7 +262,7 @@ pub fn parse_query_params(path: &str) -> ParamVec {
         // JSF: Use Arc::from for param names (O(1) clone in hot path)
         // Values remain String as they're per-request data
         url::form_urlencoded::parse(query_str.as_bytes())
-            .map(|(k, v)| (Arc::from(k.as_ref()), v.to_string()))
+            .map(|(k, v)| (Arc::from(k.as_ref()), SharedStr::from(v.as_ref())))
             .collect()
     } else {
         ParamVec::new()
@@ -465,16 +509,7 @@ pub fn parse_request<'buf, 'header, 'stream>(
     // ~24 common HTTP header names (`content-type`, `authorization`, …)
     // without any heap allocation on the hit path, which is >95 % of traffic.
     // Falls back to the previous `Arc::from(lowercased)` on miss.
-    let headers: HeaderVec = req
-        .headers()
-        .iter()
-        .map(|h| {
-            (
-                super::header_intern::intern_header_name(h.name.as_bytes()),
-                String::from_utf8_lossy(h.value).to_string(),
-            )
-        })
-        .collect();
+    let headers = shared_header_values(req.headers().iter().map(|h| (h.name, h.value)));
 
     note_request_vec(RequestVec::Headers, headers.spilled());
     let header_count = headers.len();
@@ -642,11 +677,103 @@ mod tests {
             .map(|(_, v)| v.as_str())
     }
 
+    fn header_pairs(headers: &HeaderVec) -> Vec<(&str, &str)> {
+        headers.iter().map(|(k, v)| (&**k, v.as_str())).collect()
+    }
+
+    #[test]
+    fn shared_header_values_positive_p1_values_are_ranges_of_one_buffer() {
+        let raw: [(&str, &[u8]); 4] = [
+            ("Host", b"api.example.test"),
+            ("X-Custom-Thing", b"a b"),
+            ("Accept", b"*/*"),
+            ("Cookie", b"theme=dark; sid=abc"),
+        ];
+        let headers = shared_header_values(raw.iter().copied());
+        assert_eq!(
+            header_pairs(&headers),
+            [
+                ("host", "api.example.test"),
+                ("x-custom-thing", "a b"),
+                ("accept", "*/*"),
+                ("cookie", "theme=dark; sid=abc"),
+            ]
+        );
+        for (name, value) in &headers {
+            assert!(
+                value.shares_buffer_with(&headers[0].1),
+                "{name} has a buffer of its own"
+            );
+        }
+        // A cookie's value is a range of the same buffer.
+        let cookies = parse_cookies(&headers);
+        assert_eq!(header_pairs(&cookies), [("theme", "dark"), ("sid", "abc")]);
+        assert!(cookies[1].1.shares_buffer_with(&headers[0].1));
+    }
+
+    #[test]
+    fn shared_header_values_positive_p2_more_than_fit_inline() {
+        // 20 headers (the vector holds 16 inline) with 100-byte values (the scratch holds 1 KiB).
+        let values: Vec<String> = (0..20)
+            .map(|i| format!("{i:02}{}", "v".repeat(98)))
+            .collect();
+        let names: Vec<String> = (0..20).map(|i| format!("x-h{i}")).collect();
+        let headers = shared_header_values(
+            names
+                .iter()
+                .zip(&values)
+                .map(|(n, v)| (n.as_str(), v.as_bytes())),
+        );
+        assert_eq!(headers.len(), 20);
+        assert!(headers.spilled());
+        for (i, (name, value)) in headers.iter().enumerate() {
+            assert_eq!(&**name, names[i]);
+            assert_eq!(value, &values[i]);
+            assert!(value.shares_buffer_with(&headers[0].1));
+        }
+    }
+
+    #[test]
+    fn shared_header_values_negative_n1_empty_values_and_no_headers() {
+        let none = shared_header_values(std::iter::empty::<(&str, &[u8])>());
+        assert!(none.is_empty());
+        let raw: [(&str, &[u8]); 3] = [("x-empty", b""), ("x-set", b"v"), ("x-last", b"")];
+        let headers = shared_header_values(raw.iter().copied());
+        assert_eq!(
+            header_pairs(&headers),
+            [("x-empty", ""), ("x-set", "v"), ("x-last", "")]
+        );
+        // Every value empty: there is no buffer to share, and the values are still there.
+        let raw: [(&str, &[u8]); 2] = [("x-a", b""), ("x-b", b"")];
+        let headers = shared_header_values(raw.iter().copied());
+        assert_eq!(header_pairs(&headers), [("x-a", ""), ("x-b", "")]);
+    }
+
+    #[test]
+    fn shared_header_values_negative_n2_bytes_that_are_not_utf8() {
+        // Each invalid byte becomes U+FFFD (3 bytes): the value grows, the ranges still hold.
+        let raw: [(&str, &[u8]); 3] = [
+            ("x-before", b"plain"),
+            ("x-bad", b"a\xffb\xfe"),
+            ("x-after", "caf\u{e9}".as_bytes()),
+        ];
+        let headers = shared_header_values(raw.iter().copied());
+        assert_eq!(
+            header_pairs(&headers),
+            [
+                ("x-before", "plain"),
+                ("x-bad", "a\u{fffd}b\u{fffd}"),
+                ("x-after", "caf\u{e9}"),
+            ]
+        );
+        assert!(headers[1].1.shares_buffer_with(&headers[2].1));
+    }
+
     #[test]
     fn test_parse_cookies() {
         let mut h: HeaderVec = HeaderVec::new();
         // JSF P2: Use Arc::from for header names
-        h.push((Arc::from("cookie"), "a=b; c=d".to_string()));
+        h.push((Arc::from("cookie"), "a=b; c=d".into()));
         let cookies = parse_cookies(&h);
         assert_eq!(find_header_param(&cookies, "a"), Some("b"));
         assert_eq!(find_header_param(&cookies, "c"), Some("d"));
@@ -655,7 +782,7 @@ mod tests {
     fn pairs(params: &ParamVec) -> Vec<(String, String)> {
         params
             .iter()
-            .map(|(k, v)| (k.as_ref().to_string(), v.clone()))
+            .map(|(k, v)| (k.as_ref().to_string(), v.to_string()))
             .collect()
     }
 

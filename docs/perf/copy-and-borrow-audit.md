@@ -472,6 +472,56 @@ What the prototype of the whole story measured, against main on the 18-core Mac 
 | dispatch | 14.1 | 9.1 |
 | typed wrapper (handler stage) | 27 | 24 |
 
+## BRRTRouter — pass 14: shared values (13 Dec 2026, story 17.4.2)
+
+The one breaking change of story 17.4: a header, cookie or parameter value, and a request's `path`,
+`handler_name` and `raw_query`, are `SharedStr`; a typed request's parameters are `Params`, the
+request's own vectors. `get_pet` goes from 103 / 155 / 238 to 74 / 126 / 209 and from 10,327 bytes to
+10,019 (Linux; macOS 103 / 156 / 238 to 74 / 127 / 209, 10,319 to 10,019).
+
+| Stage (`get_pet`, telemetry off) | Before | After | What went |
+|---|---:|---:|---|
+| parse | 21 | 9 | ten header values in one buffer instead of one each; two cookie values as ranges of the `cookie` header |
+| route | 2 | 1 | the handler name is the route's `Arc<str>`, not a copy |
+| dispatch | 14.1 | 9.1 | the path pattern is the route's; the after hooks' view clones values by reference count |
+| handler | 27 | 21 | the typed layer no longer builds two `HashMap<String, String>`s, nor copies `path` and `handler_name` |
+| middleware | 7 | 3 | a CORS policy's joined lists and `Vary` are one buffer for every response; what is left is the origin, copied twice |
+| telemetry | 12 | 10 | (attribution: the sampler names frames, and frames moved) |
+| write | 5 | 3 | `x-request-id` and `Server-Timing` are formatted into the value's buffer; the route's content type is not copied twice |
+| service (unattributed) | 12 | 15 | what was inlined into `serve` |
+| **total** | **103.2** | **74.2** | |
+
+Three things measured on the way:
+
+- **Changing the type alone raises bytes.** An `Arc<str>` is 16 bytes more than the `String` it
+  replaces. With every value still copied as before, `get_pet` fell to 90 allocations and rose to
+  10,435 bytes. Bytes fall only where a value is shared, which is why the header values moved into one
+  buffer in this pass and not the next.
+- **A wider entry raises bytes more.** With names as `SharedStr` too an entry is 48 bytes, and the
+  request, which is copied into the handler's channel, is 528 bytes bigger (10,019 to 10,547). Names
+  stay `Arc<str>`.
+- **A value that is formatted and then stored costs two allocations.** `SharedStr::from_fmt` formats
+  on the stack and allocates once.
+
+Load (18-core Mac, Goose, 500 users, 30 s a round, no failures in 78 rounds), two runs:
+
+| Run | Configuration | Req/s before | after | Δ median | Rounds where the branch was lower |
+|---|---|---:|---:|---:|---:|
+| 5 rounds | off | 134,563 | 133,832 | -0.5 % | 5 of 5 |
+| 5 rounds | OTLP | 133,597 | 133,162 | -0.3 % | 3 of 5 |
+| 5 rounds | JSON log | 134,353 | 133,054 | -1.0 % | 4 of 5 |
+| 8 rounds | off | 134,524 | 134,426 | -0.1 % | 4 of 8 |
+| 8 rounds | OTLP | 130,032 | 129,417 | -0.5 % | 5 of 8 |
+| 8 rounds | JSON log | 130,953 | 131,083 | +0.1 % | 4 of 8 |
+
+The first run had the branch lower in 12 of 15 rounds, which is why the second was made; there it is
+13 of 24. Medians differ by -1.0 to +0.1 %, inside the spread between rounds of one build (1 to 3 %).
+The values of one request share one reference count, touched by the connection's coroutine and the
+handler's; if that costs throughput, it is below what this load test resolves. Peak RSS is 7 % lower
+(95.5 MiB against 102.9 with telemetry off, 109.5 against 116.0 under OTLP). Latency per request moved
+by -1.7 to +1.6 % at the median with telemetry off, and fell by 0.6 to 1.9 % under OTLP and by 0.0 to
+0.7 % with the JSON log.
+
 ## For the PriceWhisperer pass
 
 - benzinga-analyst-ingestor startup pass clones the whole JSON response 3–4× per 50-ticker

@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed (breaking: shared request values) — story 17.4.2
+
+- **Header, cookie and parameter values are `SharedStr`, not `String`** (`HeaderVec`, `ParamVec`), and so are
+  `HandlerRequest::path`, `handler_name` and `raw_query`, `RouteMatch::handler_name`, and
+  `TypedHandlerRequest::path` and `handler_name`. A `SharedStr` reads as a `&str`, compares with `&str` and
+  `String`, clones without allocating and is the size of a `String`. Names stay `Arc<str>`.
+- **`TypedHandlerRequest::path_params` and `query_params` are `brrtrouter::typed::Params`**, not
+  `HashMap<String, String>`: the request's own parameters, read like the map (`get`, `contains_key`, `iter`,
+  `len`). A name sent twice is there twice; `get` answers with the last, `get_all` with every one.
+- `HandlerResponse::set_header` / `with_header` and `RequestHookContext::set_header` take
+  `impl Into<SharedStr>` (a `String` or a `&str` compiles as before). `Dispatcher::dispatch_with_id` and
+  `dispatch_with_request_id` take the raw query as `Option<SharedStr>`.
+- Unchanged: `get_header`, `get_query_param`, `get_path_param`, `get_cookie`; `Middleware`,
+  `SecurityProvider` and request-hook signatures; generated code (no template changed; a service builds
+  without being regenerated); everything on the wire.
+- What breaks is code that builds a request or a header list from `String`s (mostly tests) or takes a
+  `String` out of a request by `clone()`. [`docs/MIGRATION_17_4_2_SHARED_VALUES.md`](docs/MIGRATION_17_4_2_SHARED_VALUES.md)
+  lists each pattern with its replacement, and `python3 scripts/migrate_shared_values.py --write <dir>` makes the
+  mechanical edits. The next release is a minor one (`bump=minor`).
+- Added: `SharedStr::from_fmt` (format into a value with one allocation), `TypedHandlerRequest::new` and
+  `with_path_params` / `with_query_params` / `with_jwt_claims`, `RouteMeta::content_type_str_for`.
+- Per request (`get_pet`, telemetry off, Linux): 103 allocations to 74, 10,327 bytes to 10,019. The typed layer
+  no longer builds two maps for every request; the values of a request's headers are one allocation instead of
+  one each; a cookie's value is a range of its `cookie` header; the path pattern, the handler name and a CORS
+  policy's lists are shared, not copied.
+
 ### Added (stream observer)
 
 - **`brrtrouter::http::stream_observer`**: an application registers one `StreamObserver`

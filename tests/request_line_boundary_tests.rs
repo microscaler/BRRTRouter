@@ -21,7 +21,7 @@ fn find_q(path: &str, name: &str) -> Option<String> {
     parse_query_params(path)
         .iter()
         .find(|(k, _)| k.as_ref() == name)
-        .map(|(_, v)| v.clone())
+        .map(|(_, v)| v.to_string())
 }
 
 #[test]

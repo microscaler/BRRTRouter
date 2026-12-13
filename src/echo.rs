@@ -4,16 +4,16 @@ use crate::dispatcher::{HandlerRequest, HandlerResponse};
 // This handler is useful for testing and debugging purposes.
 #[allow(dead_code)]
 pub fn echo_handler(req: HandlerRequest) {
-    // Convert Arc<str> params to String for JSON serialization
-    let params: Vec<(String, String)> = req
+    // Borrowed from the request until `json!` copies them into the response body.
+    let params: Vec<(&str, &str)> = req
         .path_params
         .iter()
-        .map(|(k, v)| (k.to_string(), v.clone()))
+        .map(|(k, v)| (k.as_ref(), v.as_str()))
         .collect();
-    let query: Vec<(String, String)> = req
+    let query: Vec<(&str, &str)> = req
         .query_params
         .iter()
-        .map(|(k, v)| (k.to_string(), v.clone()))
+        .map(|(k, v)| (k.as_ref(), v.as_str()))
         .collect();
 
     let response = HandlerResponse::json(
@@ -47,15 +47,15 @@ mod tests {
     fn test_echo_handler() {
         let (tx, rx) = mpsc::channel::<Box<HandlerResponse>>();
         // JSF: Use Arc<str> for param names
-        let params: ParamVec = smallvec![(Arc::from("id"), "123".to_string())];
-        let query: ParamVec = smallvec![(Arc::from("debug"), "true".to_string())];
+        let params: ParamVec = smallvec![(Arc::from("id"), "123".into())];
+        let query: ParamVec = smallvec![(Arc::from("debug"), "true".into())];
         let body = json!({"name": "test"});
 
         let req = HandlerRequest {
             request_id: RequestId::new(),
             method: Method::POST,
-            path: "/items/123".to_string(),
-            handler_name: "echo".to_string(),
+            path: "/items/123".into(),
+            handler_name: "echo".into(),
             path_params: params,
             query_params: query,
             raw_query: None,

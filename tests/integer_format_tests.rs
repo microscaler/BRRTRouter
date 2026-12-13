@@ -193,7 +193,7 @@ fn param_validation_rejects_values_outside_the_format() {
             style: None,
             explode: None,
         }];
-        let query: ParamVec = smallvec![(Arc::from("n"), value.to_string())];
+        let query: ParamVec = smallvec![(Arc::from("n"), value.into())];
         validate_route_parameters(
             &params,
             &ParamVec::new(),
@@ -307,14 +307,14 @@ fn int64_request_round_trip_above_i32_max() {
 
     let (tx, _rx) = mpsc::channel::<Box<HandlerResponse>>();
     let epoch = EPOCH_MS.to_string();
-    let path_params: ParamVec = smallvec![(Arc::from("since"), epoch.clone())];
-    let query_params: ParamVec = smallvec![(Arc::from("until"), epoch.clone())];
-    let headers: HeaderVec = smallvec![(Arc::from("x-cursor"), epoch.clone())];
+    let path_params: ParamVec = smallvec![(Arc::from("since"), epoch.clone().into())];
+    let query_params: ParamVec = smallvec![(Arc::from("until"), epoch.clone().into())];
+    let headers: HeaderVec = smallvec![(Arc::from("x-cursor"), epoch.clone().into())];
     let req = HandlerRequest {
         request_id: brrtrouter::ids::RequestId::new(),
         method: Method::POST,
-        path: format!("/events/{epoch}"),
-        handler_name: "int64_round_trip".to_string(),
+        path: format!("/events/{epoch}").into(),
+        handler_name: "int64_round_trip".into(),
         path_params,
         query_params,
         raw_query: None,

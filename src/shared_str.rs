@@ -4,8 +4,8 @@
 //! of one buffer per request instead of one `String` each, and response header values that are the
 //! same for every request (a CORS policy's lists) as one buffer shared by every response. Both
 //! need a value that derefs to `str`, clones without allocating and is no bigger than the `String`
-//! it replaces. This is that type. Sub-story 17.4.1 adds it; nothing in the request path uses it
-//! yet (`HeaderVec` and `ParamVec` still hold `String`s until 17.4.2).
+//! it replaces. This is that type. Sub-story 17.4.1 added it; since 17.4.2 it is the value type of
+//! `HeaderVec` and `ParamVec` and the type of a request's `path`, `handler_name` and `raw_query`.
 //!
 //! Layout: an `Arc<str>` (16 bytes) and a `u32` start and length (8 bytes): 24 bytes on a 64-bit
 //! target, the size of a `String`, so `(Arc<str>, SharedStr)` is 40 bytes like `(Arc<str>, String)`.
@@ -16,6 +16,7 @@
 //! than the request (a cache, a session) should be stored as a `String` (`to_string()`), or it
 //! pins that request's buffer.
 
+use smallvec::SmallVec;
 use std::borrow::Borrow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -27,6 +28,19 @@ use std::sync::{Arc, LazyLock};
 const WHOLE: u32 = u32::MAX;
 
 static EMPTY: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from(""));
+
+/// Bytes [`SharedStr::from_fmt`] formats on the stack before it would spill to the heap.
+pub const FORMAT_INLINE: usize = 128;
+
+/// Where [`SharedStr::from_fmt`] formats: on the stack up to [`FORMAT_INLINE`] bytes.
+struct FormatScratch(SmallVec<[u8; FORMAT_INLINE]>);
+
+impl fmt::Write for FormatScratch {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0.extend_from_slice(s.as_bytes());
+        Ok(())
+    }
+}
 
 /// A string that is a range of a shared buffer. Cloning is a reference-count increment.
 ///
@@ -107,6 +121,28 @@ impl SharedStr {
         let start = self.start as usize;
         // The range was checked when the value was made (`slice`), and the buffer is immutable.
         self.buf.get(start..start + self.len as usize).unwrap_or("")
+    }
+
+    /// The text `args` formats to, in a new buffer: one allocation for a text of up to
+    /// [`FORMAT_INLINE`] bytes (it is formatted on the stack first), where
+    /// `SharedStr::from(format!(..))` costs two, the `String` and then the buffer.
+    ///
+    /// ```
+    /// use brrtrouter::SharedStr;
+    /// let retry_after = SharedStr::from_fmt(format_args!("{}", 30));
+    /// assert_eq!(retry_after, "30");
+    /// ```
+    #[must_use]
+    pub fn from_fmt(args: fmt::Arguments<'_>) -> Self {
+        if let Some(text) = args.as_str() {
+            return Self::from(text);
+        }
+        let mut scratch = FormatScratch(SmallVec::new());
+        // Writing to the scratch cannot fail; a `Display` that reports an error gives what it
+        // wrote before the error, as `format!` would panic instead.
+        let _ = fmt::Write::write_fmt(&mut scratch, args);
+        // Only whole `&str`s were appended, so the bytes are UTF-8.
+        Self::from(std::str::from_utf8(&scratch.0).unwrap_or_default())
     }
 
     /// Whether two values share one buffer (not whether their text is equal).
@@ -413,5 +449,35 @@ mod tests {
         let whole = SharedStr::from("alpha beta");
         let first = whole.narrow(&whole[..5]).unwrap();
         assert!(first.narrow(&whole[3..8]).is_none());
+    }
+
+    #[test]
+    fn shared_str_positive_from_fmt_formats_like_format() {
+        let n = 30_u64;
+        assert_eq!(SharedStr::from_fmt(format_args!("{n}")), "30");
+        assert_eq!(
+            SharedStr::from_fmt(format_args!("{};dur={:.3}", "app", 12.3456)),
+            format!("{};dur={:.3}", "app", 12.3456)
+        );
+        // no arguments: the literal itself
+        assert_eq!(SharedStr::from_fmt(format_args!("no-store")), "no-store");
+        assert_eq!(SharedStr::from_fmt(format_args!("")), "");
+        // non-ASCII text
+        assert_eq!(
+            SharedStr::from_fmt(format_args!("{}", "Côte 東京")),
+            "Côte 東京"
+        );
+    }
+
+    #[test]
+    fn shared_str_negative_from_fmt_text_longer_than_the_stack_scratch() {
+        // Past FORMAT_INLINE bytes the scratch spills to the heap; the text is still whole.
+        let long = "x".repeat(FORMAT_INLINE * 3 + 1);
+        let v = SharedStr::from_fmt(format_args!("{long}-{}", 7));
+        assert_eq!(v.len(), FORMAT_INLINE * 3 + 3);
+        assert!(v.ends_with("x-7"));
+        // exactly at the boundary
+        let edge = "é".repeat(FORMAT_INLINE / 2);
+        assert_eq!(SharedStr::from_fmt(format_args!("{edge}")), edge);
     }
 }

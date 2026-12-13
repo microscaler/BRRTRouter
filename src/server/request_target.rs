@@ -406,7 +406,7 @@ mod tests {
         use crate::router::ParamVec;
         use std::sync::Arc;
         let mut path = ParamVec::new();
-        path.push((Arc::from("id"), "a b".to_string()));
+        path.push((Arc::from("id"), "a b".into()));
         let rebuilt = resolve_path_template("/items/{id}", &path, &ParamVec::new());
         assert_eq!(rebuilt, "/items/a%20b");
         RequestTarget::try_from_path_query(rebuilt).unwrap();

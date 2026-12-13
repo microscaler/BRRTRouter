@@ -8,13 +8,14 @@
 **Testing:** [TESTING_STANDARD.md](../TESTING_STANDARD.md)
 
 ## Overview
-The target story 17.2 could not reach: CORS still costs 6 allocations per request because a response owned its header values as `String`s. With 17.4.2 a value can be shared.
+The target story 17.2 could not reach: CORS cost 6 allocations per request because a response owned its header values as `String`s. 17.4.2 shared the policy's joined lists and `Vary` (6 to 2, the target). This story shares what is left on a response.
 
 ## Delivery
-- CORS values that are the same for every request of a route (allowed methods, allowed headers, exposed headers, `Vary`) are built once and shared; the echoed origin shares the request's own `Origin` value.
+- The echoed origin shares the request's own `Origin` value (allowed methods, allowed headers, exposed headers and `Vary` are shared since 17.4.2); `"true"` for `Access-Control-Allow-Credentials` is one shared value.
 - `Server-Timing`: appending an entry does not rebuild a shared value more than once per response.
 - Other framework-set headers whose value is constant or already held (the route's content type) are shared, not copied.
-- Target: CORS at most 2 allocations per request. Prototype: 6 to 0.
+- Target: CORS 0 allocations per request (2 after 17.4.2: the origin, copied for `Access-Control-Allow-Origin` and for `Timing-Allow-Origin`).
+- The CORS preflight response and the merge paths (`Vary` or `Access-Control-Expose-Headers` already on the response) build a `String` and copy it: format them into the value's buffer (`SharedStr::from_fmt`) or share the prebuilt value.
 
 ## Non-functional requirements
 | ID | Requirement |
