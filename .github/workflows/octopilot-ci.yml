@@ -41,10 +41,10 @@ jobs:
     with:
       # v1.2.2: a tagged op that takes --artifact-key and forwards the shared sccache (OP_SCCACHE).
       op_version: v1.2.2
-      # Public repository: pull requests (forks included) run on GitHub-hosted runners; push, tag and dispatch runs use
-      # the ms02 ARC runners and their shared Rust compile cache. Outside contributors' runs need approval (repository
-      # setting). Push runs upload the pet_store image to ttl.sh over ms02's 12 Mbit/s uplink.
-      runner: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || '["self-hosted", "linux", "x64", "microscaler"]' }}
+      # Every run of this pipeline, pull requests included, uses the ms02 ARC runners. Outside contributors' runs
+      # still need approval (repository setting). The shared Rust compile cache stays off for pull requests (below):
+      # pull-request code must not write it.
+      runner: '["self-hosted", "linux", "x64", "microscaler"]'
       sccache: ${{ github.event_name != 'pull_request' }}
       # Image build and push on GitHub-hosted runners: pushes from ms02 share its ~15 Mbit/s uplink with
       # PriceWhisperer's releases.
