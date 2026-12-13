@@ -37,18 +37,19 @@ fn on_default_coroutine<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'stati
 fn what_brrtrouter_relies_on_in_may() {
     // 1. Nobody has configured `may` yet: this is its own default, what a process gets for every
     //    coroutine spawned without a size if it never calls `RuntimeConfig::apply` (or
-    //    `may::config().set_stack_size`). 32 KiB on may 0.3.51; 64 KiB from 0.3.52.
+    //    `may::config().set_stack_size`). `may` counts in machine words: 0x1000 of them on
+    //    0.3.51 (32 KiB on a 64-bit target, 16 KiB on a 32-bit one), 0x2000 from 0.3.52.
     //    BRRTRouter's services do not run on it (step 2). If this fails, `may` was upgraded:
     //    read its changelog and update the number here and in docs/stack_size.md.
     assert_eq!(
-        may::config().get_stack_size() * WORD,
-        32 * KIB,
-        "may's built-in default coroutine stack"
+        may::config().get_stack_size(),
+        0x1000,
+        "may's built-in default coroutine stack, in machine words"
     );
 
     // 2. `BRRTR_STACK_SIZE` reaches `may`: the connection coroutines (spawned by may_minihttp's
     //    accept loop without a size) and every `go!` without one get it, not may's default.
-    //    192 KiB is neither may's default (32 KiB) nor BRRTRouter's (256 KiB).
+    //    192 KiB is neither may's default nor BRRTRouter's (256 KiB).
     assert_eq!(DEFAULT_STACK_BYTES, 256 * KIB);
     // SAFETY (test): the only test in this binary, so no other thread reads the environment.
     unsafe {

@@ -33,7 +33,7 @@ These repos exist in `microscaler/` as forks with custom changes:
 - `may` → crates.io, `may = ">=0.3.51, <0.3.52"` (do not point it at the fork). Do not widen the bound: 0.3.52 and 0.3.53 leave requests unanswered under load and cost latency, see [#605](https://github.com/microscaler/BRRTRouter/issues/605). The bound is in the manifest on purpose, since services that depend on BRRTRouter do not use its `Cargo.lock`
 - `may_minihttp` → `git = "https://github.com/microscaler/may_minihttp.git", branch = "integration/microscaler-fork"` (NOT crates.io — forks add `TestClient`)
 - `may_postgres` → `git = "https://github.com/microscaler/may_postgres.git", branch = "master"` (NOT crates.io)
-- `generator` → crates.io, through `may` (0.8.13 or later in `Cargo.lock`); no `[patch.crates-io]` entry
+- `generator` → crates.io, through `may` (0.8.13 or later in `Cargo.lock`); no `[patch.crates-io]` entry. A service that removes its own patch entry must resolve `generator` to 0.8.8 or later (`cargo update -p generator`, then `cargo tree -i generator`): 0.8.7 from crates.io does not have the macOS fix
 - `may_http` → `git = "https://github.com/rust-may/may_http.git"` (upstream fork, not microscaler-owned)
 - `lifeguard` → local path (sibling repo) — **see below**
 - `microscaler-observability` → `git` pinned by `rev` in `Cargo.toml` (so a clean clone builds); for local co-development an ancestor `.cargo/config.toml` `[patch]` points it at the sibling checkout. Do not replace the git source with a path dependency.

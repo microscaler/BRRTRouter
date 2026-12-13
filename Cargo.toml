@@ -43,6 +43,9 @@ http = "1.0"  # Do not update to newer version, it that is not compatible with m
 # bound is in the requirement: it is what keeps a service's `cargo update` off 0.3.52 and later. 0.3.51 is the lower
 # bound because it is the release every measurement and test here ran on. `generator` comes from crates.io through
 # may (0.8.13 in Cargo.lock; the fix the old microscaler/generator-rs fork patch carried is upstream since 0.8.8).
+# A service that drops its own `[patch.crates-io] generator` entry must end up on generator 0.8.8 or later (0.8.7
+# from crates.io still has the macOS thread-local crash): `cargo update -p generator`, no exact pin below 0.8.8, and
+# `cargo tree -i generator` to confirm.
 may = ">=0.3.51, <0.3.52"
 # Microscaler fork supplies the native client used by BFF proxy and security fetches.
 # Feature op-timing: the server's accept / read-parse / service / response-write phases and its connection levels
