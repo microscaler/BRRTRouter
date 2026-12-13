@@ -36,6 +36,7 @@ Measured in this sub-story on a prototype of the whole of 17.4 (not merged): byt
 | P2 | Percent-encoded path and query | decoded for the handler, a repeated name kept twice, a bad escape left as it is; raw query unchanged |
 | P3 | 17 headers and 9 query parameters | complete and in order; counted once each in `brrtrouter_request_vec_spill_total` |
 | P4 | Cookie pairs without a value, with blanks, with `=` in the value, empty | split and trimmed as today |
+| P4b | Nine path parameters, as a GET and as a CORS preflight of it | all nine in order; counted once for each |
 | P5 | `SharedStr`: layout, slices of one buffer, narrowing, conversions, map key, JSON | 24 bytes; `(Arc<str>, SharedStr)` 40 bytes; no copy on clone |
 | P6 | `HandlerRequest::builder`, `HandlerResponse::with_header`, `SecurityRequest::new` | every part reaches the request; a consumer's middleware and security provider run against them |
 ### Negative

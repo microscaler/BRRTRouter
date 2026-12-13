@@ -1728,6 +1728,11 @@ impl AppService {
                     .filter(|m| *m != Method::OPTIONS)
                     .and_then(|m| self.router.load().route(m, &path));
                 if let Some(mut target) = target {
+                    // A preflight matches the route too: its path parameters count like a request's.
+                    super::request::note_request_vec(
+                        super::request::RequestVec::PathParams,
+                        target.path_params.spilled(),
+                    );
                     target.query_params = std::mem::take(&mut query_params);
                     // Recorded under the route being pre-flighted.
                     _request_logger.route = Some(target.route.path_pattern.to_string());

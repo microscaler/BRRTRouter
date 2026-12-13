@@ -13,6 +13,7 @@
 //!   and query, decoded for the handler while the raw query keeps its octets for the proxy (P2);
 //!   17 headers and 9 query parameters, more than are held inline, still complete and in order,
 //!   and counted in `brrtrouter_request_vec_spill_total` (P3); odd but legal cookie pairs (P4);
+//!   nine path parameters, counted for the request and for a CORS preflight of it (P5);
 //! - negative: a header line without a colon (N1) and a request-target over the limit (N2) are
 //!   refused as before and never reach the handler; a header value that is not UTF-8 is
 //!   answered without a panic, with the value the handler saw before (N3).
@@ -38,6 +39,25 @@ paths:
       operationId: seen
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: what the handler was given
+          content:
+            application/json:
+              schema: { type: object }
+  /nine/{a}/{b}/{c}/{d}/{e}/{f}/{g}/{h}/{i}:
+    get:
+      operationId: nine
+      parameters:
+        - { name: a, in: path, required: true, schema: { type: string } }
+        - { name: b, in: path, required: true, schema: { type: string } }
+        - { name: c, in: path, required: true, schema: { type: string } }
+        - { name: d, in: path, required: true, schema: { type: string } }
+        - { name: e, in: path, required: true, schema: { type: string } }
+        - { name: f, in: path, required: true, schema: { type: string } }
+        - { name: g, in: path, required: true, schema: { type: string } }
+        - { name: h, in: path, required: true, schema: { type: string } }
+        - { name: i, in: path, required: true, schema: { type: string } }
       responses:
         "200":
           description: what the handler was given
@@ -87,8 +107,13 @@ impl Fixture {
             brrtrouter::load_spec_full(spec_path.to_str().unwrap()).unwrap();
         let router = Arc::new(arc_swap::ArcSwap::from_pointee(Router::new(routes)));
         let mut dispatcher = Dispatcher::new();
+        // SAFETY: `register_handler` spawns the handler's coroutine, which needs the `may`
+        // runtime configured first: `common::runtime::init()` above does that. Its other
+        // requirement is one reply for every request: `seen` ends in `req.reply(..)` on its only
+        // path and holds nothing across it.
         unsafe {
             dispatcher.register_handler("seen", seen);
+            dispatcher.register_handler("nine", seen);
         }
         let service = AppService::new(
             router,
@@ -325,6 +350,42 @@ fn parse_wire_positive_p3_more_than_inline_spills_and_is_counted() {
         after[0]
     )));
     assert!(text.contains("brrtrouter_request_vec_spill_total{vec=\"path_params\"} "));
+}
+
+#[test]
+fn parse_wire_positive_p5_nine_path_parameters_spill_for_a_request_and_for_its_preflight() {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let f = Fixture::new();
+    let target = "/nine/1/2/3/4/5/6/7/8/9";
+    let before = spills();
+    let got = f.seen(&request(target, &[("Host", "h")]));
+    let want: Vec<Value> = "abcdefghi"
+        .chars()
+        .enumerate()
+        .map(|(i, c)| json!([c.to_string(), (i + 1).to_string()]))
+        .collect();
+    assert_eq!(got["path_params"], Value::Array(want));
+    assert_eq!(got["handler"], "nine");
+    let after_get = spills();
+    assert_eq!(
+        after_get[3] - before[3],
+        1,
+        "nine path parameters, eight inline"
+    );
+    // The route has no OPTIONS operation: a preflight for its GET matches the GET route and is
+    // answered without a handler. It carries the same nine parameters and is counted too.
+    let mut preflight = format!("OPTIONS {target} HTTP/1.1\r\n").into_bytes();
+    preflight.extend_from_slice(
+        b"Host: h\r\nOrigin: https://app.example\r\nAccess-Control-Request-Method: GET\r\n\r\n",
+    );
+    let (status, body) = f.send(&preflight);
+    assert_ne!(status, 0, "the preflight was answered");
+    assert!(!body.contains("\"handler\""), "no handler ran for it");
+    assert_eq!(
+        spills()[3] - after_get[3],
+        1,
+        "the preflight's path parameters"
+    );
 }
 
 #[test]

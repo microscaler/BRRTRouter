@@ -285,6 +285,18 @@ impl<'de> serde::Deserialize<'de> for SharedStr {
 
 #[cfg(test)]
 mod tests {
+    //! What 17.4.2 relies on when it puts `SharedStr` in place of `String`:
+    //!
+    //! - layout: 24 bytes, and a `(Arc<str>, SharedStr)` entry of 40, the sizes of what it replaces;
+    //! - shared ownership: slices and clones of one buffer count references and copy nothing;
+    //! - ranges: `slice` and `narrow` refuse a range that is out of bounds, reversed, inside a
+    //!   character, or (for `narrow`) text that is not part of the value;
+    //! - conversions and comparisons with `str`, `String` and `Arc<str>`, the empty value, `str`
+    //!   methods through `Deref`;
+    //! - use as a map key looked up by `&str`, ordering, and JSON in both directions.
+    //!
+    //! Plain unit tests on values built here; no runtime and no I/O.
+
     use super::*;
     use std::collections::HashMap;
 
