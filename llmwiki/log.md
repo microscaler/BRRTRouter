@@ -565,3 +565,17 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
 ## [2026-12-12] ci | `alloc-budget` job runs the allocation budget on every PR
 - `.github/workflows/ci.yml`: budget rules, `cargo bench --bench request_path -- --check`, `--check-sampler`. The gate of
   story 17.1 is now a check, not a command. Making it required is a branch-protection setting.
+
+## [2026-12-13] deps | `generator` 0.8.13 from crates.io, the fork patch is gone; `may` held below 0.3.52
+- `Cargo.toml`: no `[patch.crates-io]`; `may = ">=0.3.51, <0.3.52"`. Lock: `generator` 0.8.13 from crates.io (its macOS
+  thread-local fix has been upstream since 0.8.8), `may` 0.3.51, `may_minihttp` at `2ea51c8` (the
+  `integration/microscaler-fork` head: closes a connection whose coroutine overflowed its stack, and works on `may`
+  0.3.52 and later too).
+- Why the bound: with `may` 0.3.53 the Goose load on an 18-core Mac left 1 to 158 requests unanswered in 14 of 15
+  rounds (none in 15 with 0.3.51), a request took about 5 % longer and cost one allocation more. Evidence and plan in
+  [#605](https://github.com/microscaler/BRRTRouter/issues/605). The bound is in the manifest because a service does
+  not use BRRTRouter's `Cargo.lock`; a service locked to 0.3.52+ runs `cargo update -p may --precise 0.3.51`.
+- `tests/may_runtime_contract_tests.rs` pins what BRRTRouter relies on in `may` 0.3.51 (default stack 32 KiB, services
+  on `BRRTR_STACK_SIZE`; handler stacks at the 16 KiB floor and 256 KiB fallback; `Builder::id`; `is_done`; `mpsc`
+  and `recv_timeout`) and says which steps move with the upgrade.
+- Allocation budget, bytes and latency: unchanged against main (measured, [#589](https://github.com/microscaler/BRRTRouter/pull/589)).

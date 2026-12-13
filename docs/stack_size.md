@@ -112,6 +112,13 @@ variable.
 Until 25 Oct 2026 `BRRTR_STACK_SIZE` reached `may` unconverted and so was read as words (×8 on 64-bit): `0x40000`
 ran 2 MiB stacks. Deployments that set it moved to the byte value they were actually running.
 
+`may`'s own default is not what a service runs on. `RuntimeConfig::apply` (and the generated `main`) give `may`
+`BRRTR_STACK_SIZE`, 256 KiB when unset. Only a process that never does (a test or a tool that spawns coroutines
+directly) gets `may`'s built-in default for a coroutine spawned without a size. `may` counts it in machine words:
+`0x1000` on the `may` 0.3.51 BRRTRouter builds against, which is 32 KiB on a 64-bit target and 16 KiB on a 32-bit one
+(`0x2000` from 0.3.52, which BRRTRouter does not take yet, see
+[#605](https://github.com/microscaler/BRRTRouter/issues/605)). `tests/may_runtime_contract_tests.rs` pins both sizes.
+
 ### 3a. Coroutine pool
 
 `may` keeps finished coroutines for reuse and allocates its whole pool when its scheduler starts: 1,000 by default,

@@ -17,9 +17,14 @@ run where the day differs, and the req/s column can show a large regression, not
 |-------|-----------:|-----:|---------:|----------:|-------:|------:|---------:|----|
 | baseline `f42b6ba` (17.1) | 129 | 181 | 264 | 11,370 | 28.9 | 134,000 | 102 MiB | [#601](https://github.com/microscaler/BRRTRouter/pull/601) |
 | 17.2 CORS | 115 | 167 | 250 | 10,647 | 28.9 (29.1 before, same run) | 112,000 (113,000 before, same run) | 103 MiB | [#602](https://github.com/microscaler/BRRTRouter/pull/602) |
-| 17.3 after-hook copy | 103 | 155 | 238 | 10,327 | 29.1 (29.0 before, same run) | 130,500 (128,400 before, same run) | 103 MiB | this PR |
+| 17.3 after-hook copy | 103 | 155 | 238 | 10,327 | 29.1 (29.0 before, same run) | 130,500 (128,400 before, same run) | 103 MiB | [#603](https://github.com/microscaler/BRRTRouter/pull/603) |
 
 Each story appends a row.
+
+Not a row, because nothing moved: [#589](https://github.com/microscaler/BRRTRouter/pull/589) (`generator` 0.8.13 from
+crates.io, `may_minihttp` `2ea51c8`, `may` still 0.3.51) measured the same counts, bytes and latency as 17.3. `may`
+0.3.53 would add one allocation and 112 bytes to every request (a slot per wait in the runtime) and about 5 % to the
+latency; it is on hold, see [#605](https://github.com/microscaler/BRRTRouter/issues/605).
 
 ## Story index
 

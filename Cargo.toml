@@ -36,7 +36,17 @@ base64 = "0.23"
 oas3 = { version = "0.22", default-features = false, features = ["yaml-spec"] }
 anyhow = "1.0"
 http = "1.0"  # Do not update to newer version, it that is not compatible with may_minihttp
-may = "0.3"  # generator-rs is patched via [patch.crates-io] section at the end of this file
+# may is held at 0.3.51: with 0.3.53 a service under load leaves some requests unanswered (the connection coroutine
+# does not come back from waiting for the handler's reply) and a request takes about 5 % longer; 0.3.52 is where the
+# reactor, scheduler and sync primitives were reworked. Measured for #589, tracked in
+# https://github.com/microscaler/BRRTRouter/issues/605. A library's Cargo.lock does not reach its dependents, so the
+# bound is in the requirement: it is what keeps a service's `cargo update` off 0.3.52 and later. 0.3.51 is the lower
+# bound because it is the release every measurement and test here ran on. `generator` comes from crates.io through
+# may (0.8.13 in Cargo.lock; the fix the old microscaler/generator-rs fork patch carried is upstream since 0.8.8).
+# A service that drops its own `[patch.crates-io] generator` entry must end up on generator 0.8.8 or later (0.8.7
+# from crates.io still has the macOS thread-local crash): `cargo update -p generator`, no exact pin below 0.8.8, and
+# `cargo tree -i generator` to confirm.
+may = ">=0.3.51, <0.3.52"
 # Microscaler fork supplies the native client used by BFF proxy and security fetches.
 # Feature op-timing: the server's accept / read-parse / service / response-write phases and its connection levels
 # (open connections, accept backlog) in op_duration_seconds / op_gauge, rendered on /metrics with src/timing.rs.
@@ -255,10 +265,3 @@ clone_on_ref_ptr = "warn"     # Clone on &Arc/&Rc - usually a mistake
 redundant_clone = "warn"      # Unnecessary clones
 large_futures = "warn"        # Futures that are too large for the stack
 large_stack_arrays = "warn"   # Stack arrays that may overflow
-
-# =============================================================================
-# CRATES.IO PATCHES
-# =============================================================================
-# Override generator-rs with our fork that fixes Rust 1.90+ macOS thread-local bug
-[patch.crates-io]
-generator = { git = "https://github.com/microscaler/generator-rs.git", branch = "fix/rust-1.90-thread-local-macos" }
