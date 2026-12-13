@@ -47,8 +47,8 @@ Almost all of it is in tests, which build requests by hand. `scripts/migrate_sha
 edits marked **script**; the rest the compiler points at. Measured on Sesame-IDAM (public, 6 services): the
 script changed 508 places in 57 files, and 11 lines in 5 files were left for the compiler (four `tracing`
 fields, four `clone()`s into a `String`, two typed parameters taken from a `HashMap` variable, one function
-signature); after that the workspace and its tests build. In this repository's own tests: 365 places by the
-script, 26 by hand.
+signature); after that the workspace and its tests build. In this repository's own tests: 364 places by the
+script, 27 by hand.
 
 ```sh
 python3 scripts/migrate_shared_values.py path/to/service            # report
@@ -57,8 +57,8 @@ cargo check --all-targets
 ```
 
 The script rewrites request literals, and pairs the file shows to be header or parameter pairs: pushed
-onto a request's or response's `headers`, `cookies`, `path_params` or `query_params`, or onto a name the
-file declares as a `HeaderVec` or `ParamVec`, or written in a statement that names `HeaderVec`, `ParamVec`
+onto a request's or response's `headers`, `cookies`, `path_params` or `query_params`, or onto a name its
+function declares as a `HeaderVec` or `ParamVec`, or written in a statement that names `HeaderVec`, `ParamVec`
 or `smallvec![`. `--all-pairs` rewrites every `(Arc::from(..), value)` tuple, for a list whose type is
 only inferred; a tuple that is not a header or parameter pair may then need its `.into()` taken out
 again. Text in string literals and comments is left alone.

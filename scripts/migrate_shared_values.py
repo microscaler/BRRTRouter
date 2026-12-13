@@ -21,8 +21,8 @@ What it rewrites, in every `.rs` file under the directories (not under `target/`
      path_params: HashMap::new(),                ->  path_params: Default::default(),
      query_params: HashMap::from([..]),          ->  query_params: HashMap::from([..]).into(),
 3. A header, cookie or parameter pair: one pushed onto a request's or response's `headers`,
-   `cookies`, `path_params` or `query_params`, or onto a name the file declares as a `HeaderVec`
-   or `ParamVec`; or one written in a statement that names `HeaderVec`, `ParamVec` or
+   `cookies`, `path_params` or `query_params`, or onto a name its function declares as a
+   `HeaderVec` or `ParamVec`; or one written in a statement that names `HeaderVec`, `ParamVec` or
    `smallvec![`. (`--all-pairs`: every `(Arc::from(..), value)` tuple and every pushed
    `("name".into(), value)`, for a list whose type is only inferred; a tuple that is something
    else may then stop compiling.)
@@ -211,25 +211,30 @@ DECLARED = re.compile(
     r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?:&\s*(?:mut\s+)?)?[\w:]*\b(?:HeaderVec|ParamVec)\b"
     r"|\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:[\w:]*\b(?:HeaderVec|ParamVec)\b|(?:smallvec::)?smallvec!)"
 )
-_declared_for: tuple[str, set[str]] = ("", set())
+FN_START = re.compile(
+    r"^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?(?:(?:const|async|unsafe|extern)[ \t]+)*fn[ \t]", re.M
+)
 
 
-def declared_value_lists(src: str) -> set[str]:
-    """The names `src` declares or binds as a `HeaderVec`, a `ParamVec` or a `smallvec![..]`."""
-    global _declared_for
-    if _declared_for[0] is not src:  # one file at a time: remember the last one
-        _declared_for = (src, {m.group(1) or m.group(2) for m in DECLARED.finditer(src)})
-    return _declared_for[1]
+def enclosing_fn(src: str, pos: int) -> str:
+    """The text from the start of the function `pos` is in (its signature included) up to `pos`."""
+    start = 0
+    for m in FN_START.finditer(src, 0, pos):
+        start = m.start()
+    return src[start:pos]
 
 
-def is_value_list(src: str, receiver: str) -> bool:
-    """Whether `receiver` (what a pair is pushed onto) is a header or parameter list, as far as
-    the file tells: a request's or response's field, or a name the file declares or binds as a
-    `HeaderVec` or `ParamVec` (or a `smallvec![..]`)."""
+def is_value_list(src: str, receiver: str, pos: int) -> bool:
+    """Whether `receiver` (what a pair is pushed onto at `pos`) is a header or parameter list, as
+    far as the text tells: a request's or response's field, or a name that the enclosing
+    function declares or binds, before the push, as a `HeaderVec`, a `ParamVec` or a
+    `smallvec![..]`. The same name in another function says nothing."""
     name = re.split(r"\s*\.\s*", receiver)[-1]
     if "." in receiver and name in VALUE_LIST_FIELDS:
         return True
-    return name in declared_value_lists(src)
+    return any(
+        name in (m.group(1), m.group(2)) for m in DECLARED.finditer(enclosing_fn(src, pos))
+    )
 
 
 def is_value_list_pair(src: str, m: re.Match) -> bool:
@@ -240,7 +245,7 @@ def is_value_list_pair(src: str, m: re.Match) -> bool:
     push_end = m.start() + (text.index(".push(") + len(".push(") if ".push(" in text else 0)
     pushed = PUSH_RECEIVER.search(src[max(0, push_end - 300) : push_end])
     if pushed:
-        return is_value_list(src, pushed.group(1))
+        return is_value_list(src, pushed.group(1), m.start())
     return bool(PAIR_CONTEXT.search(statement(src, m.start())))
 
 
@@ -417,6 +422,11 @@ fn f() -> TypedHandlerRequest<Req> {
     /* outer /* inner */ headers.push((Arc::from("x"), "v".to_string())); */
     a
 }
+fn g(cookies: &mut HeaderVec) {
+    let mut headers = Vec::new();
+    headers.push((Arc::from("k"), "v".to_string()));
+    cookies.push((Arc::from("sid"), sid.to_string()));
+}
 impl TryFrom<HandlerRequest> for Req {}
 """,
     """
@@ -467,6 +477,11 @@ fn f() -> TypedHandlerRequest<Req> {
     resp.headers.push((Arc::from("x-d"), "v".into()));
     /* outer /* inner */ headers.push((Arc::from("x"), "v".to_string())); */
     a
+}
+fn g(cookies: &mut HeaderVec) {
+    let mut headers = Vec::new();
+    headers.push((Arc::from("k"), "v".to_string()));
+    cookies.push((Arc::from("sid"), sid.to_string().into()));
 }
 impl TryFrom<HandlerRequest> for Req {}
 """,

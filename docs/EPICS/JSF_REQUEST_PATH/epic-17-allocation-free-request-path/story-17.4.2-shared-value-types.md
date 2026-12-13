@@ -18,7 +18,7 @@ The public type change of the epic, on its own and with no behaviour change: wha
 - `Middleware`, `SecurityProvider`, `SecurityRequest`'s accessors and `RequestHookContext` keep their signatures.
 - Generator templates: no change. The generated pet store and the bench build untouched.
 - New, for code that builds values: `SharedStr::from_fmt` (format into the value's buffer: one allocation, where `format!` then `into()` costs two), `TypedHandlerRequest::new` with `with_path_params` / `with_query_params` / `with_jwt_claims`, `RouteMeta::content_type_str_for`.
-- Migration: [`docs/MIGRATION_17_4_2_SHARED_VALUES.md`](../../../MIGRATION_17_4_2_SHARED_VALUES.md) lists every pattern that breaks with its replacement; `scripts/migrate_shared_values.py` makes the mechanical edits (365 of the places in this repository's own tests; the compiler pointed at 26 more).
+- Migration: [`docs/MIGRATION_17_4_2_SHARED_VALUES.md`](../../../MIGRATION_17_4_2_SHARED_VALUES.md) lists every pattern that breaks with its replacement; `scripts/migrate_shared_values.py` makes the mechanical edits (364 of the places in this repository's own tests; the compiler pointed at 27 more).
 
 ### Decided in the pull request
 - **Names stay `Arc<str>`.** A `(SharedStr, SharedStr)` entry is 48 bytes; a request carries 48 inline entries, and it is copied into the handler's channel, so 8 bytes more an entry is 528 bytes more per request (measured with the value padded to 32 bytes: `get_pet` 10,019 to 10,547, above the 10,327 before this story). Names that are not interned (query and cookie names) are better served by interning the names a route declares than by a wider entry.
