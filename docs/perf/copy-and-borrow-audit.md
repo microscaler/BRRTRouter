@@ -454,6 +454,24 @@ hooks' view, which changes the types of `HandlerRequest`'s public fields; it goe
 What the hooks see on every path out of the dispatcher (200, a `before` that answers, 500, 504, 503)
 is pinned by `tests/after_hook_request_pin_tests.rs`, written against the code before the change.
 
+## BRRTRouter — pass 13: pins and the shared string for story 17.4 (13 Dec 2026, story 17.4.1)
+
+No count moves in this pass: `get_pet` stays 103 / 155 / 238 and 10,327 bytes. It adds what the
+next four need: `SharedStr` (a range of a shared buffer, the size of a `String`), the calls that
+let consumers stop naming the value types, the spill counter, and
+`tests/parse_wire_pin_tests.rs`, which pins what a handler is given of the request head.
+
+What the prototype of the whole story measured, against main on the 18-core Mac (not merged):
+
+| | Before | Prototype |
+|---|---:|---:|
+| `get_pet` allocations, off / OTLP / JSON log | 103 / 156 / 238 | 77 / 130 / 212 |
+| `get_pet` bytes, off | 10,319 | 10,161 |
+| parse | 21 | 9 (values only; names, cookies, target and path still to go) |
+| CORS (middleware stage) | 7 | 1 |
+| dispatch | 14.1 | 9.1 |
+| typed wrapper (handler stage) | 27 | 24 |
+
 ## For the PriceWhisperer pass
 
 - benzinga-analyst-ingestor startup pass clones the whole JSON response 3–4× per 50-ticker

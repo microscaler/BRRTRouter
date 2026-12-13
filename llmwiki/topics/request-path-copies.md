@@ -108,6 +108,26 @@ with requests per second, failures, p50/p99 and the pet store's peak and steady 
 - The access-log header JSON is written in one buffer, byte-identical to a sorted `serde_json::Map`
   (tested); keep it that way if the redaction rules change.
 
+## Story 17.4: shared values
+
+- The request's and the response's header, cookie and parameter values become `SharedStr`
+  (`src/shared_str.rs`): a range of a shared `Arc<str>`, 24 bytes, cloned by reference count. The
+  vectors keep their shape and their inline capacity, so a header entry stays 40 bytes.
+- Delivered as 17.4.1 to 17.4.5 (one PR each, serial). Only 17.4.2 breaks consumers, and only for
+  code that builds a pair from a `String` or reads a `String` field by value. Code that uses
+  `get_header` / `get_query_param` / `get_path_param` / `get_cookie`, `set_header`, `with_header`,
+  `HandlerRequest::builder` and `SecurityRequest::new` does not change; generated code uses only
+  the first group.
+- `tests/parse_wire_pin_tests.rs` is the pin for every later step: what a handler is given, over a
+  real connection. A step that changes one of its expectations has changed behaviour.
+- A `SharedStr` keeps its whole buffer alive: store a value that outlives the request as a
+  `String`.
+- Measured on the prototype: assemble the head in a buffer that is kept between requests and copy
+  it once into the shared one. A fresh `String` per request, then `Arc::from`, allocates the bytes
+  twice and fails the bytes gate.
+- `brrtrouter_request_vec_spill_total{vec}` counts requests whose headers, cookies, query or path
+  parameters did not fit inline.
+
 ## Open
 
 > **Open:** claims copy into every `HandlerRequest` (`Option<Value>` in a public API used ~350 times
