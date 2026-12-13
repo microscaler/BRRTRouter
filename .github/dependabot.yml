@@ -40,13 +40,15 @@ updates:
       # Our fork with configurable max headers
       - dependency-name: "may_minihttp"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      # Our fork with Rust 1.90+ thread-local fix
+      # From crates.io through `may` (no fork patch any more). It moves with `may`, by hand.
       - dependency-name: "generator"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
-      # May uses our patched generator - updates could break compatibility
+      # The coroutine runtime under every service, held below 0.3.52 by the requirement in Cargo.toml: 0.3.52+ leaves
+      # requests unanswered under load (https://github.com/microscaler/BRRTRouter/issues/605). Any `may` update is
+      # taken by hand, with scripts/perf-before-after.sh and tests/may_runtime_contract_tests.rs.
       - dependency-name: "may"
-        update-types: ["version-update:semver-major"]
-      # Our fork with Rust 1.90+ thread-local fix
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # Must stay the `http` that may_minihttp uses (see Cargo.toml)
       - dependency-name: "http"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 

@@ -1,8 +1,11 @@
 # Bug Report: Thread-Local Context Corruption on macOS with Rust 1.90.0
 
-## Status: ✅ FIXED
+## Status: ✅ FIXED UPSTREAM (the fork patch is no longer used)
 
-Our fork of generator-rs at `microscaler/generator-rs` branch `fix/rust-1.90-thread-local-macos` fixes this issue.
+The fix from our fork (`microscaler/generator-rs`, branch `fix/rust-1.90-thread-local-macos`) was merged upstream
+as `f6ffdeb` and has been released since generator 0.8.8. BRRTRouter now takes `generator` from crates.io through
+`may` (0.8.13 in `Cargo.lock`) and has no `[patch.crates-io]` entry. The rest of this page is the original report,
+kept for history.
 
 ## Summary
 

@@ -55,7 +55,7 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for detailed development guide.
 
 ### Environment Variables
 
-BRRTRouter reads `BRRTR_STACK_SIZE` to determine the stack size for coroutines. The value can be a decimal number or a hex string like `0x8000`. If unset, the default stack size is `0x8000` (32 KiB).
+BRRTRouter reads `BRRTR_STACK_SIZE` for the stack of `may`'s own coroutines (the HTTP connection coroutines), in bytes: a decimal number, a hex string like `0x40000`, or a size like `256KiB`. If unset, it is 256 KiB. Handler stacks are set in the spec or per handler; see [`stack_size.md`](stack_size.md).
 
 ## Working with Generated Code
 

@@ -22,18 +22,18 @@ These repos exist in `microscaler/` as forks with custom changes:
 
 | Fork Repo | Upstream | Purpose |
 |-----------|----------|---------|
-| `microscaler/may` | Xudong-Huang/may | Core stackful coroutine runtime. Foundation of BRRTRouter. |
+| `microscaler/may` | Xudong-Huang/may | Core stackful coroutine runtime. Foundation of BRRTRouter. The fork is kept for upstream pull requests; BRRTRouter builds against `may` from crates.io, held below 0.3.52 for now ([#605](https://github.com/microscaler/BRRTRouter/issues/605)). |
 | `microscaler/may_minihttp` | Xudong-Huang/may_minihttp | Mini HTTP server. Fork until PR #21 merged upstream. Provides `TestClient`. |
 | `microscaler/may_postgres` | (no direct upstream) | Postgres driver for may coroutines. Custom features. |
-| `microscaler/generator-rs` | Xudong-Huang/generator-rs | Coroutine generator. Patched via `[patch.crates-io]` for Rust 1.90 macOS thread-local bug. |
+| `microscaler/generator-rs` | Xudong-Huang/generator-rs | Coroutine generator. The fork is kept for upstream pull requests only: its Rust 1.90 macOS thread-local fix is upstream since generator 0.8.8, so BRRTRouter no longer patches it. |
 | `microscaler/mayfly` | (no upstream) | Separate project. |
 
 ### Dependency Resolution Rules
 
-- `may` → `git = "https://github.com/microscaler/may.git"` (NOT crates.io)
+- `may` → crates.io, `may = ">=0.3.51, <0.3.52"` (do not point it at the fork). Do not widen the bound: 0.3.52 and 0.3.53 leave requests unanswered under load and cost latency, see [#605](https://github.com/microscaler/BRRTRouter/issues/605). The bound is in the manifest on purpose, since services that depend on BRRTRouter do not use its `Cargo.lock`
 - `may_minihttp` → `git = "https://github.com/microscaler/may_minihttp.git", branch = "integration/microscaler-fork"` (NOT crates.io — forks add `TestClient`)
 - `may_postgres` → `git = "https://github.com/microscaler/may_postgres.git", branch = "master"` (NOT crates.io)
-- `generator` → patched via `[patch.crates-io]` to `git = "https://github.com/microscaler/generator-rs.git"`
+- `generator` → crates.io, through `may` (0.8.13 or later in `Cargo.lock`); no `[patch.crates-io]` entry
 - `may_http` → `git = "https://github.com/rust-may/may_http.git"` (upstream fork, not microscaler-owned)
 - `lifeguard` → local path (sibling repo) — **see below**
 - `microscaler-observability` → `git` pinned by `rev` in `Cargo.toml` (so a clean clone builds); for local co-development an ancestor `.cargo/config.toml` `[patch]` points it at the sibling checkout. Do not replace the git source with a path dependency.
