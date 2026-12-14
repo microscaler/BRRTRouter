@@ -1,6 +1,5 @@
 """Tests for acme CLI (main, openapi, bff, ci, ports)."""
 
-import shutil
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -383,13 +382,24 @@ def test_build_microservice_unknown_exits_1(tmp_path, monkeypatch, capsys):
     assert "unknown" in (out + err) or "nosuch" in (out + err) or "Valid" in (out + err)
 
 
-@pytest.mark.skipif(shutil.which("rustup") is None, reason="requires rustup on PATH")
 def test_build_microservices_missing_manifest_exits_1(tmp_path, monkeypatch, capsys):
+    """A project without a workspace manifest says so, whatever the machine's toolchain is.
+
+    rustup is not consulted before the manifest check, so the test does not depend on rustup
+    being installed or on the pinned toolchain being present on the runner.
+    """
+    import subprocess
+
+    def no_subprocess(*args, **kwargs):
+        msg = f"no command may run before the manifest check: {args!r}"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(subprocess, "run", no_subprocess)
     monkeypatch.setenv("BRRTROUTER_PROJECT_ROOT", str(tmp_path))
     code = _run_main(["build", "microservices", "amd64"])
     out, err = capsys.readouterr()
     assert code == 1
-    assert "not found" in (out + err) or "Cargo.toml" in (out + err)
+    assert "Cargo.toml not found" in (out + err)
 
 
 # --- gen stubs (positional service and --service) ---

@@ -181,6 +181,12 @@ def _build_for_arch(
     package: Optional[str] = None,
 ) -> bool:
     print(f"🔨 Building for {arch_name} ({rust_target})...")
+    # Before rustup: a project without a workspace manifest is reported as that on any machine,
+    # whatever toolchain it has (or lacks).
+    workspace_path = project_root / workspace_dir
+    if not (workspace_path / "Cargo.toml").exists():
+        print(f"❌ Cargo.toml not found in {workspace_path}", file=sys.stderr)
+        return False
     if not use_cross and not _install_rust_target(rust_target):
         return False
     # jemalloc does not support armv7; disable default features on arm7.
