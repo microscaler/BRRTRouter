@@ -63,7 +63,7 @@ smallvec = { version = "1.13", features = ["serde"] }  # Stack-allocated vectors
 url = "2.5.8"
 clap = { version = "4.6.0", features = ["cargo", "env", "derive"] }
 askama = { version = "0.16.1", features = ["full"] }
-notify = "8"
+notify = "9"
 memory-stats = "1.1"  # For cross-platform memory monitoring
 tikv-jemallocator = { version = "0.7", optional = true }
 tikv-jemalloc-ctl = { version = "0.7", optional = true, features = ["stats"] }
