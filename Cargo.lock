@@ -3045,7 +3045,7 @@ checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
 [[package]]
 name = "microscaler-observability"
 version = "0.1.0"
-source = "git+https://github.com/microscaler/microscaler-observability.git?rev=e85aaad340a7cd4380c3ec417240dd3aa521cbb8#e85aaad340a7cd4380c3ec417240dd3aa521cbb8"
+source = "git+https://github.com/microscaler/microscaler-observability.git?tag=v0.1.6#73b8c2e7aec28bcb6fdea56326c3287907efd690"
 dependencies = [
  "backtrace",
  "base64 0.23.1",
