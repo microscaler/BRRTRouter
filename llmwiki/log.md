@@ -609,3 +609,7 @@ Hauliage Phase 3 unblockers for Vite dev proxy and frontend-aligned BFF routes.
   `scripts/migrate_shared_values.py`. Sesame-IDAM: 508 places by the script, 11 lines by hand. `tracing` does not
   take a `SharedStr` by value (`route = %req.path`). The next release is a minor one.
 - [`topics/request-path-copies.md`](./topics/request-path-copies.md#story-174-shared-values).
+
+## [2026-12-29] docs | How to build `brrtrouter-gen`
+- [`docs/LOCAL_DEVELOPMENT.md`](../docs/LOCAL_DEVELOPMENT.md#building-brrtrouter-gen): building and installing the
+  generator, how consumer repos (RERP) find it, and how it differs from the Python `brrtrouter` command.
